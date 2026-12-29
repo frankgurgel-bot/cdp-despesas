@@ -61,6 +61,8 @@ declare
   v_item    jsonb;
   v_campo   text;
   v_lista   jsonb;
+  v_seg     jsonb;
+  v_cofre   jsonb;
   v_em      timestamptz := now();
 begin
   if p_delta is null or jsonb_typeof(p_delta) <> 'object' then
@@ -77,14 +79,46 @@ begin
   v_doc := jsonb_set(v_doc, '{faturasPago}', coalesce(v_doc->'faturasPago', '{}'::jsonb), true);
   v_deleted := coalesce(v_doc->'deleted', '[]'::jsonb);
 
-  -- 1) registros: descarta o que já foi apagado, depois mescla pelo updatedAt
+  -- 1) COFRE CIFRADO: o conteúdo vai cifrado (AES-GCM) e só o app abre.
+  --    Aqui só se guarda o último conteúdo enviado e se unem os "embrulhos"
+  --    de senha (um por usuário), para que a troca de senha chegue aos aparelhos.
+  if p_delta ? 'cofre' and p_delta->'cofre' is not null then
+    v_seg := p_delta->'cofre';
+    v_cofre := coalesce(v_doc->'cofre', '{}'::jsonb);
+
+    -- usuários: une pelo id (o mais recente vence)
+    v_lista := public.cdp_merge(coalesce(v_cofre->'users', '[]'::jsonb), coalesce(v_seg->'users', '[]'::jsonb));
+    v_cofre := jsonb_set(v_cofre, '{users}', v_lista, true);
+
+    -- embrulhos de senha: um por usuário; o que o app acabou de enviar vence
+    select coalesce(jsonb_agg(e), '[]'::jsonb) into v_lista
+    from (
+      select distinct on (e->>'userId') e
+      from (
+        select e, 0 as prioridade from jsonb_array_elements(coalesce(v_seg->'chaves', '[]'::jsonb)) e
+        union all
+        select e, 1 as prioridade from jsonb_array_elements(coalesce(v_cofre->'chaves', '[]'::jsonb)) e
+      ) s
+      order by e->>'userId', prioridade
+    ) t;
+    v_cofre := jsonb_set(v_cofre, '{chaves}', v_lista, true);
+
+    -- conteúdo cifrado: o app já juntou antes de enviar, então este é o novo
+    v_cofre := jsonb_set(v_cofre, '{iv}', coalesce(v_seg->'iv', '""'::jsonb), true);
+    v_cofre := jsonb_set(v_cofre, '{ct}', coalesce(v_seg->'ct', '""'::jsonb), true);
+    v_cofre := jsonb_set(v_cofre, '{v}', '3'::jsonb, true);
+
+    v_doc := jsonb_set(v_doc, '{cofre}', v_cofre, true);
+    v_doc := jsonb_set(v_doc, '{version}', '3'::jsonb, true);
+  end if;
+
+  -- 2) formato antigo (sem cifra): mantém funcionando para quem ainda não migrou
   foreach v_campo in array array['users','centros','subtipos','formas','cartoes','lancamentos'] loop
     select coalesce(jsonb_agg(e), '[]'::jsonb) into v_lista
     from jsonb_array_elements(coalesce(p_delta->v_campo, '[]'::jsonb)) e
     where not exists (
       select 1 from jsonb_array_elements(v_deleted) d where d->>'id' = e->>'id'
     );
-
     v_doc := jsonb_set(
       v_doc,
       array[v_campo],
@@ -93,7 +127,6 @@ begin
     );
   end loop;
 
-  -- 2) pagamento de fatura (uma marca por cartão|competência; guarda a mais recente)
   for v_campo in select jsonb_object_keys(coalesce(p_delta->'faturasPago', '{}'::jsonb)) loop
     if coalesce(v_doc->'faturasPago'->v_campo->>'ts', '') <= coalesce(p_delta->'faturasPago'->v_campo->>'ts', '') then
       v_doc := jsonb_set(v_doc, array['faturasPago', v_campo], p_delta->'faturasPago'->v_campo, true);
@@ -123,7 +156,9 @@ begin
   end if;
 
   v_doc := jsonb_set(v_doc, '{deleted}', v_deleted, true);
-  v_doc := jsonb_set(v_doc, '{version}', '1'::jsonb, true);
+  if not (v_doc ? 'cofre') then
+    v_doc := jsonb_set(v_doc, '{version}', '1'::jsonb, true);
+  end if;
   v_doc := jsonb_set(v_doc, '{atualizadoEm}', to_jsonb(v_em), true);
 
   insert into public.cdp_docs (id, data, updated_at)
