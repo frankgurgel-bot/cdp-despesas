@@ -17,23 +17,55 @@ Arquivos desta pasta:
 
 ---
 
-## 1. Abrir o app
+## 1. Abrir e instalar o app
 
-**Opção A — instalar a partir de um endereço (recomendado)**
-1. Publique esta pasta num endereço https. Duas formas fáceis e gratuitas:
-   - **Netlify Drop** (`app.netlify.com/drop`): arraste a pasta inteira, ele devolve um link.
-   - **Cloudflare Pages** ou **GitHub Pages**: suba os arquivos e ative o site.
-   > O Supabase **não** hospeda o HTML (ele entrega arquivos `.html` como texto puro, por
-   > segurança). Use o Supabase para o banco e um destes serviços para o endereço do app.
-2. Abra o link no celular e no computador.
-3. Instale:
-   - **Android (Chrome)**: menu ⋮ → *Adicionar à tela inicial*.
-   - **iPhone (Safari)**: Compartilhar → *Adicionar à Tela de Início*.
-   - **Windows/Mac (Chrome/Edge)**: ícone de instalação na barra de endereço (ou ⋮ → *Instalar CDP*).
+**Endereço:** https://frankgurgel-bot.github.io/cdp-despesas/
 
-**Opção B — abrir direto o arquivo**
-Dê dois cliques em `apps.html` (abre no navegador). Funciona sem internet, mas cada aparelho fica
-com a sua base separada — use *Ajustes → Backup/Restaurar* ou configure a nuvem (item 3).
+Abra no celular e no computador. Não precisa procurar o menu do navegador: o app tem um
+botão **Instalar** no topo (e outro em Ajustes) que já mostra o passo certo para o seu aparelho.
+
+- **Android (Chrome):** toque em **Instalar no Android** → confirme. O ícone do CDP vai para a
+  tela inicial e o app abre em tela cheia.
+- **iPhone/iPad (Safari):** toque em **Instalar no iPhone** → o app mostra o caminho:
+  **Compartilhar** → **Adicionar à Tela de Início**. No iPhone, só o Safari instala.
+- **Windows (Chrome/Edge):** toque em **Instalar no Windows** → ícone de instalação na barra de
+  endereço (ou ⋮ → Instalar CDP). Fica no Menu Iniciar e na área de trabalho.
+- **Mac (Chrome/Edge):** toque em **Instalar no Mac** → fica no Launchpad/Dock. No Safari 17+:
+  menu **Arquivo** → **Adicionar ao Dock**.
+
+Instalado, o app abre com ícone próprio, em janela própria e **funciona sem internet**.
+
+**Sem instalar?** Funciona igual no navegador: abra o endereço e use.
+
+> Se você abrir o `apps.html` direto do computador (dois cliques), o app roda offline, mas cada
+> aparelho fica com a base separada. Para a base comum da família, use o endereço acima.
+
+---
+
+## 1.1 Entrar: senha por usuário
+
+A base é comum à família, mas **só abre com a senha de alguém**. O conteúdo fica cifrado
+(AES-GCM 256) no aparelho e no Supabase — sem uma senha, nem o banco consegue ler.
+
+**Primeira vez (você):**
+1. Abra o app → **Criar a base da família**.
+2. Digite seu nome e uma senha (mínimo 8 caracteres).
+3. **Guarde o código de recuperação** que aparece: ele é a única forma de reabrir a base se
+   todos esquecerem as senhas. Baixe o arquivo ou anote em lugar seguro.
+
+**Cadastrar as outras pessoas (administrador):**
+1. **Cadastros → Usuários → cadastre o nome** e o papel (membro ou administrador).
+2. Na linha da pessoa, toque em **senha** e crie uma senha provisória.
+3. Passe a senha para ela por um canal seguro; ela troca em **Ajustes → Trocar minha senha**.
+
+**Entrar em outro aparelho:** abra o endereço, escolha seu nome, digite sua senha. A base baixa
+sozinha do Supabase.
+
+**Esqueceu a senha:** na tela de entrada, **Esqueci a senha** → use o código de recuperação para
+definir uma senha nova. O administrador também pode redefinir a senha de qualquer pessoa em
+Cadastros → Usuários → **senha**.
+
+**Sair:** botão ⏻ no topo (ou Ajustes → Sair). A base local continua guardada e cifrada.
 
 ---
 
