@@ -201,7 +201,15 @@ function presetRange(kind){
 
 /* ---------- estado ---------- */
 let db = null;
-let cfg = { cloudUrl: '', token: '', lastSync: null, mode: 'local' };
+/* Apontamento do banco da família: já vem preenchido no app publicado.
+   O token é o que protege a base — quem não tem o token não lê nem grava. */
+const SB_PADRAO = {
+  provider: 'supabase',
+  sbUrl: 'https://fleedsgxsnrfrbmubcof.supabase.co',
+  sbKey: 'sb_publishable_0-Pr2lJ8eqH7kosM19cmtw_sAAk14Qr',
+  token: 'cdp-6CNK-CX5J'
+};
+let cfg = { cloudUrl: '', token: '', lastSync: null, mode: 'local', provider: '', sbUrl: '', sbKey: '' };
 let ui = { tab: 'lancar', filt: {}, rep: {}, fat: {}, form: {}, sync: 'local' };
 
 function defaultDB(){
@@ -259,7 +267,18 @@ function saveLocal(){
 }
 function saveCfg(){ try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch(e){} }
 function loadCfg(){
-  try { const s = localStorage.getItem(CFG_KEY); if (s) cfg = Object.assign(cfg, JSON.parse(s)); } catch(e){}
+  let salvo = null;
+  try { const s = localStorage.getItem(CFG_KEY); if (s) salvo = JSON.parse(s); } catch(e){}
+  if (salvo && salvo.provider !== undefined) {
+    cfg = Object.assign(cfg, salvo);
+  } else if (salvo) {
+    /* configuração antiga (sem provider): mantém o que a pessoa escolheu */
+    cfg = Object.assign(cfg, salvo);
+    cfg.provider = salvo.sbUrl ? 'supabase' : salvo.cloudUrl ? 'apps' : cfg.provider;
+  } else {
+    cfg = Object.assign(cfg, SB_PADRAO); /* primeira abertura: já conectado */
+    saveCfg();
+  }
   cfg.mode = cfg.cloudUrl ? 'nuvem' : 'local';
 }
 function setSync(kind){

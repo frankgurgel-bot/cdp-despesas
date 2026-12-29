@@ -57,14 +57,21 @@ com a sua base separada — use *Ajustes → Backup/Restaurar* ou configure a nu
 
 ## 3. Usar a mesma base no celular e no computador
 
-### 3.1 Supabase (recomendado)
+### 3.1 Supabase (já configurado)
 
-1. No **SQL Editor** do seu projeto, cole todo o **`supabase-cdp-ja-configurado.sql`** e clique
-   em **Run** — ele já vem com o token da família preenchido, não precisa editar nada.
-2. Em **Project Settings → API**, copie a **Project URL** e a chave **anon / publishable**.
-   (A chave *service_role* nunca vai no app: ela ignora a segurança do banco.)
-3. No app: **Ajustes → Sincronização → Supabase**, cole endereço, chave anon e o token
-   **`cdp-6CNK-CX5J`**, e toque em **Salvar e testar**. Repita em cada aparelho.
+O app já vem apontado para o projeto **CDP** no Supabase. Nas instalações novas não há nada a
+fazer: abra, crie seu usuário e lance.
+
+Se em algum aparelho ele estiver em modo local, abra **Ajustes → Sincronização → Supabase** e
+confira:
+
+| Campo | Valor |
+|---|---|
+| Endereço do projeto | `https://fleedsgxsnrfrbmubcof.supabase.co` |
+| Chave anon | `sb_publishable_0-Pr2lJ8eqH7kosM19cmtw_sAAk14Qr` |
+| Token da família | `cdp-6CNK-CX5J` |
+
+Toque em **Salvar e testar**. O primeiro aparelho envia a base; os outros baixam.
 
 ### 3.2 Alternativa: Google Drive
 

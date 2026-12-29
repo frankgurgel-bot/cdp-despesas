@@ -1,40 +1,47 @@
-# Ligar o CDP ao seu Supabase (o projeto que já existe)
+# CDP no Supabase — já configurado
 
-Sua organização **Assisvel** está no plano free e já tem 2 projetos ativos — o limite. Então o
-CDP usa um projeto existente, com as tabelas dele **separadas e prefixadas com `cdp_`**.
-Nada do que já está lá é alterado.
+O projeto Supabase **CDP** já está pronto e o app já vem apontado para ele.
+Não há nada para rodar: basta abrir o app e usar.
 
-## Passo a passo (1 minuto)
-
-1. Abra o **SQL Editor** do projeto escolhido:
-   https://supabase.com/dashboard/project/_/sql/new
-2. Abra o arquivo **`supabase-cdp-ja-configurado.sql`** desta pasta, copie tudo e cole no editor.
-   Ele já vem com o token da família preenchido — não precisa editar nada.
-3. Clique em **Run**. Devem aparecer as tabelas `cdp_docs` e `cdp_acessos` e as funções
-   `cdp_merge` e `cdp_sync`.
-4. Em **Project Settings → API**, copie:
-   - **Project URL** — algo como `https://xxxxxxxx.supabase.co`
-   - a chave **anon / publishable** (pode ser a `sb_publishable_...`)
-
-## No app, em cada aparelho
-
-**Ajustes → Sincronização → Supabase**:
-
-| Campo | O que colar |
+| Item | Valor |
 |---|---|
-| Endereço do projeto | a Project URL |
-| Chave anon | a chave publishable |
+| Projeto | CDP (`fleedsgxsnrfrbmubcof`, região São Paulo) |
+| Project URL | `https://fleedsgxsnrfrbmubcof.supabase.co` |
+| Chave anon (publishable) | `sb_publishable_0-Pr2lJ8eqH7kosM19cmtw_sAAk14Qr` |
 | Token da família | `cdp-6CNK-CX5J` |
 
-Toque em **Salvar e testar**. O primeiro aparelho envia a base; os outros baixam.
+## Como a base fica protegida
 
-## Se quiser trocar o token depois
+- As tabelas `cdp_docs` e `cdp_acessos` têm RLS ligado e **sem policy**: ninguém lê nem grava
+  nelas diretamente, nem com a chave anon.
+- Quem lê e grava é a função `cdp_sync`, que confere o **token da família** dentro do banco.
+  Sem o token, a resposta é `token inválido`.
+- A chave anon é pública por natureza (ela vai no app). O segredo é o token.
 
-Abra o fim do arquivo `supabase.sql` e rode só o trecho `insert ... cdp_acessos ...` com a
-senha nova. O token antigo para de funcionar na hora.
+## Em cada aparelho
 
-## Por que não um projeto novo
+O app já sai conectado nas instalações novas. Se em algum aparelho ele estiver em modo local:
 
-O plano free permite 2 projetos ativos por organização e a Assisvel já usa os dois. Para ter um
-projeto dedicado ao CDP seria preciso subir a organização para o Pro. Usar um projeto existente
-não muda nada para o que já roda nele: as tabelas têm prefixo e as permissões são separadas.
+**Ajustes → Sincronização → Supabase** e confira os três campos da tabela acima →
+**Salvar e testar**.
+
+## Trocar o token (se quiser)
+
+Rode no SQL Editor:
+
+```sql
+insert into public.cdp_acessos (id, token_hash)
+values ('familia', encode(sha256(convert_to('NOVA-SENHA', 'utf8')), 'hex'))
+on conflict (id) do update set token_hash = excluded.token_hash;
+```
+
+Depois é só atualizar o token em Ajustes, em cada aparelho. O token antigo para na hora.
+
+## Se um dia quiser apagar tudo do CDP
+
+```sql
+drop function if exists public.cdp_sync(text, jsonb);
+drop function if exists public.cdp_merge(jsonb, jsonb);
+drop table if exists public.cdp_docs;
+drop table if exists public.cdp_acessos;
+```

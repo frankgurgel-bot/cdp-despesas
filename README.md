@@ -1,14 +1,12 @@
 # CDP — Controle de Despesas Pessoais da Família
 
-App único (HTML + JS) para celular e computador, com base sincronizada no Supabase.
-
 **No ar:** https://frankgurgel-bot.github.io/cdp-despesas/
 
-- `index.html` / `apps.html` — o aplicativo inteiro (offline, instalável).
+App único (HTML + JS), offline e instalável, com a base sincronizada no projeto **CDP** do Supabase.
+
+- `index.html` / `apps.html` — o aplicativo.
 - `manifest.webmanifest`, `sw.js`, `icon.svg` — instalação e cache offline.
-- `supabase.sql` — banco da sincronização (rodar uma vez no SQL Editor do Supabase).
-- `apps-script.gs` — alternativa de sincronização pelo Google Drive.
+- `GUIA-SUPABASE.md` — como o banco está configurado e como trocar o token.
 - `COMO-USAR.md` — uso diário, relatórios e sincronização.
 - `PUBLICAR.md` — como publicar e atualizar o site.
-
-Dados ficam no aparelho e, com a sincronização ligada, no projeto Supabase da família.
+- `supabase.sql` — o SQL que criou as tabelas e a função de sincronização.
