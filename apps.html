@@ -139,6 +139,10 @@ header{border-bottom:1px solid var(--line)}
 .pill-sair{background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:999px;
   width:32px;height:32px;font-size:14px;cursor:pointer;font-family:inherit}
 .pill-instalar:active,.pill-sair:active{transform:scale(.96)}
+
+/* ---------- versão visível ---------- */
+.ver{margin-top:14px;padding-top:10px;border-top:1px solid var(--line);
+  font-size:11.5px;letter-spacing:.4px;color:var(--muted);text-align:center;opacity:.75}
 </style>
 </head>
 <body>
@@ -2230,6 +2234,7 @@ function viewTrancado(){
       <label>Repita a senha nova<input type="password" id="lg_nova2" autocomplete="new-password"></label>
       <div class="row"><button class="btn primary" id="lg_rec_ok">Definir senha</button></div>
     </div>
+    <div class="ver">CDP v${APP_VERSION}</div>
   </div>
   <div class="card">
     <div class="hint">Primeiro acesso? Peça ao administrador da família para cadastrar seu nome em <b>Cadastros → Usuários</b>. Ele cria uma senha provisória para você, e você troca por outra em <b>Ajustes → Trocar minha senha</b>.</div>
@@ -2248,6 +2253,7 @@ function viewPrimeiroAcesso(){
     <label>Repita a senha<input type="password" id="fa_senha2" autocomplete="new-password"></label>
     <div class="row"><button class="btn primary" id="fa_criar">Criar base</button></div>
     <div class="hint">Dica: use uma senha que você lembre. Ela não pode ser recuperada por e-mail.</div>
+    <div class="ver">CDP v${APP_VERSION}</div>
   </div>`;
 }
 
@@ -2262,6 +2268,7 @@ function viewMigrar(){
     <label>Senha<input type="password" id="fa_senha" autocomplete="new-password" placeholder="mínimo 8 caracteres"></label>
     <label>Repita a senha<input type="password" id="fa_senha2" autocomplete="new-password"></label>
     <div class="row"><button class="btn primary" id="fa_migrar">Proteger agora</button></div>
+    <div class="ver">CDP v${APP_VERSION}</div>
   </div>`;
 }
 
@@ -2335,6 +2342,7 @@ function mostrarRecuperacao(codigo){
       <button class="btn" id="rec_baixar">Baixar arquivo</button>
       <button class="btn primary" id="rec_ok">Já guardei</button>
     </div>
+    <div class="ver">CDP v${APP_VERSION}</div>
   </div>`;
   $('#rec_copiar').onclick = () => {
     navigator.clipboard.writeText(codigo).then(()=>toast('Copiado.')).catch(()=>toast('Copie manualmente.','err'));
