@@ -158,7 +158,7 @@ header{border-bottom:1px solid var(--line)}
 <nav id="tabs"></nav>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Familia */
-const APP_VERSION = '1.2.2';
+const APP_VERSION = '1.2.3';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -1144,7 +1144,9 @@ function viewAjustes(){
   <div class="card">
     <b>Conta</b>
     <div class="hint">Você entrou como <b>${esc((usuarioLogado()||{}).nome||'')}</b>${ehAdmin()?' (administrador)':''}.</div>
+    <div class="hint">E-mail de entrada: ${(usuarioLogado()||{}).email ? '<b>'+esc(usuarioLogado().email)+'</b>' : '<b class="warn">não definido</b> — você entra digitando seu nome'}</div>
     <div class="row">
+      <button class="btn" id="btnMeuEmail">${(usuarioLogado()||{}).email ? 'Trocar meu e-mail' : 'Definir meu e-mail'}</button>
       <button class="btn" data-senha="${esc((usuarioLogado()||{}).id||'')}">Trocar minha senha</button>
       <button class="btn" id="btnSair2">Sair</button>
     </div>
@@ -1630,6 +1632,20 @@ function onClickHandler(e){
     sair(); return;
   }
   if (b.id === 'btnComoInstalar') { abrirComoInstalar(); return; }
+  if (b.id === 'btnMeuEmail') {
+    const u = usuarioLogado();
+    if (!u) return;
+    const em = window.prompt('Seu e-mail (é com ele que você entra):', u.email || '');
+    if (em === null) return;
+    const limpo = normEmail(em);
+    if (!emailValido(limpo)) return toast('E-mail inválido — nada foi alterado.','err');
+    if ((db.users || []).some(x => x.id !== u.id && normEmail(x.email) === limpo)) return toast('Já existe alguém com este e-mail.','err');
+    u.email = limpo;
+    mark(u);
+    saveLocal(); schedulePush(); render();
+    toast('E-mail salvo. Agora você entra com ele.');
+    return;
+  }
 
   if (b.id === 'btnSalvar') { salvarLancamento(); return; }
   if (b.id === 'btnLimpar') {
@@ -2096,15 +2112,26 @@ function acharPorEmail(entrada){
   const e = normEmail(entrada);
   const lista = nomesDaBase();
   if (!e) return null;
+  /* 1) e-mail cadastrado */
   const porEmail = lista.filter(u => u.email && normEmail(u.email) === e)[0];
   if (porEmail) return porEmail;
-  /* compatibilidade com a base antiga (só nome) */
-  return lista.filter(u => !u.email && normEmail(u.nome) === e)[0] || null;
+  /* 2) base antiga, cadastrada só com nome: aceita o nome digitado */
+  const porNome = lista.filter(u => normEmail(u.nome) === e)[0];
+  if (porNome) return porNome;
+  /* 3) parte antes do @ igual ao nome (frank@gmail.com -> Frank) */
+  const antes = e.indexOf('@') > 0 ? e.slice(0, e.indexOf('@')) : '';
+  if (antes) return lista.filter(u => !u.email && normEmail(u.nome) === antes)[0] || null;
+  return null;
 }
 
 async function entrarComEmail(entrada, senha){
   const u = acharPorEmail(entrada);
-  if (!u) return { ok: false, erro: 'e-mail não encontrado nesta base' };
+  if (!u) {
+    const semEmail = nomesDaBase().filter(x => !x.email).map(x => x.nome);
+    return { ok: false, erro: semEmail.length
+      ? 'não encontrei. Nesta base entre com o nome: ' + semEmail.join(', ')
+      : 'e-mail não encontrado nesta base' };
+  }
   return entrarCom(u.id, senha);
 }
 
@@ -2213,17 +2240,18 @@ function viewTrancado(){
   if (!temBase && !temLocal) return viewPrimeiroAcesso();
   if (temLocal && !temBase) return viewMigrar();
 
-  const dica = lista.filter(u => u.email).map(u => u.email).join(', ');
+  const dica = lista.map(u => u.email ? u.email : (u.nome + ' (sem e-mail)')).join(' · ');
 
   return `
   <div class="card login">
     <div class="brand-big"><span class="logo">◗</span> CDP</div>
     <h2>Entrar</h2>
     <p class="hint">A base é comum à família, mas só abre com a senha de alguém. Seus dados ficam cifrados no aparelho e na nuvem.</p>
-    <label>Seu e-mail<input type="email" id="lg_email" autocomplete="username" inputmode="email" placeholder="seu@email.com" autocapitalize="none"></label>
+    <label>E-mail ou nome<input type="text" id="lg_email" autocomplete="username" inputmode="email" placeholder="seu@email.com" autocapitalize="none"></label>
     <label>Senha<input type="password" id="lg_senha" autocomplete="current-password" placeholder="sua senha"></label>
     <div class="row"><button class="btn primary" id="lg_entrar">Entrar</button></div>
     ${dica ? '<div class="hint">Nesta base: ' + esc(dica) + '</div>' : ''}
+    ${lista.some(u => !u.email) ? '<div class="hint">Quem ainda não tem e-mail cadastrado entra digitando o próprio nome.</div>' : ''}
     <div class="row"><button class="btn xs" id="lg_esqueci">Esqueci a senha</button></div>
     <div id="lg_rec" style="display:none">
       <div class="hint">Use o <b>código de recuperação</b> que apareceu quando a base foi criada. Ele abre a base e deixa você definir uma senha nova.</div>
