@@ -13,6 +13,8 @@ Arquivos desta pasta:
 | `supabase.sql` | Banco da sincronização no Supabase (rodar uma vez no SQL Editor). |
 | `apps-script.gs` | Alternativa de sincronização (Google Apps Script + Google Drive). |
 
+**Endereço publicado:** https://frankgurgel-bot.github.io/cdp-despesas/
+
 ---
 
 ## 1. Abrir o app
