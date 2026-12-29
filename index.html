@@ -154,7 +154,7 @@ header{border-bottom:1px solid var(--line)}
 <nav id="tabs"></nav>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Familia */
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.2.1';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -1464,6 +1464,9 @@ function juntarComLocal(remoto){
     formas: local.formas, cartoes: local.cartoes, lancamentos: local.lancamentos,
     faturasPago: local.faturasPago || {}, deleted: local.deleted || []
   }, false);
+  /* os embrulhos de senha do aparelho também entram na união: sem isto, a senha
+     recém-definida sumia quando o app baixava a nuvem antes de enviar */
+  base.chaves = juntarChaves(base.chaves, local.chaves);
   base.config = base.config || {};
   const atual = (local.config || {}).currentUser;
   base.config.currentUser = (base.users || []).some(u => u.id === atual) ? atual : (base.users[0] ? base.users[0].id : '');
