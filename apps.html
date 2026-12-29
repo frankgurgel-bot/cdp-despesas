@@ -158,7 +158,7 @@ header{border-bottom:1px solid var(--line)}
 <nav id="tabs"></nav>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Familia */
-const APP_VERSION = '1.2.3';
+const APP_VERSION = '1.2.4';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -1185,7 +1185,7 @@ function abrirModalSenha(u){
         ? 'Confirme a senha atual e escolha a nova.'
         : 'A pessoa vai usar esta senha no próximo acesso. Avise por um canal seguro.'}</div>
       ${eu ? '<label>Senha atual<input type="password" id="m_atual" autocomplete="current-password"></label>' : ''}
-      <label>Senha nova<input type="password" id="m_nova" autocomplete="new-password" placeholder="mínimo 8 caracteres"></label>
+      <label>Senha nova<input type="password" id="m_nova" autocomplete="new-password" placeholder="mínimo 6 caracteres"></label>
       <label>Repita a senha nova<input type="password" id="m_nova2" autocomplete="new-password"></label>
       <div class="row">
         <button class="btn primary" id="modal_salvar_senha">Salvar</button>
@@ -1202,7 +1202,7 @@ async function salvarSenhaModal(){
   if (!u) return;
   const n1 = $('#m_nova').value, n2 = $('#m_nova2').value;
   const err = $('#modal_erro');
-  if ((n1||'').length < 8) { err.textContent = 'A senha precisa de pelo menos 8 caracteres.'; return; }
+  if ((n1||'').length < 6) { err.textContent = 'A senha precisa de pelo menos 6 caracteres.'; return; }
   if (n1 !== n2) { err.textContent = 'As senhas não conferem.'; return; }
   try {
     if (SESSAO && SESSAO.userId === u.id) {
@@ -2277,7 +2277,7 @@ function viewPrimeiroAcesso(){
     <p class="hint">Você será o administrador: poderá cadastrar as outras pessoas. Escolha uma senha — ela cifra os dados, então <b>sem ela ninguém abre a base</b>, nem nós.</p>
     <label>Seu nome<input id="fa_nome" placeholder="Como você quer aparecer nos lançamentos"></label>
     <label>Seu e-mail (é com ele que você entra)<input id="fa_email" type="email" inputmode="email" autocapitalize="none" placeholder="seu@email.com"></label>
-    <label>Senha<input type="password" id="fa_senha" autocomplete="new-password" placeholder="mínimo 8 caracteres"></label>
+    <label>Senha<input type="password" id="fa_senha" autocomplete="new-password" placeholder="mínimo 6 caracteres"></label>
     <label>Repita a senha<input type="password" id="fa_senha2" autocomplete="new-password"></label>
     <div class="row"><button class="btn primary" id="fa_criar">Criar base</button></div>
     <div class="hint">Dica: use uma senha que você lembre. Ela não pode ser recuperada por e-mail.</div>
@@ -2293,7 +2293,7 @@ function viewMigrar(){
     <p class="hint">Este aparelho já tem lançamentos salvos sem senha. Agora o CDP passou a cifrar tudo. Crie a senha do administrador e os dados serão convertidos para o formato protegido.</p>
     <label>Seu nome<input id="fa_nome" value="${esc((legadoLocal().users[0]||{}).nome||'')}" placeholder="Seu nome"></label>
     <label>Seu e-mail (é com ele que você entra)<input id="fa_email" type="email" inputmode="email" autocapitalize="none" placeholder="seu@email.com"></label>
-    <label>Senha<input type="password" id="fa_senha" autocomplete="new-password" placeholder="mínimo 8 caracteres"></label>
+    <label>Senha<input type="password" id="fa_senha" autocomplete="new-password" placeholder="mínimo 6 caracteres"></label>
     <label>Repita a senha<input type="password" id="fa_senha2" autocomplete="new-password"></label>
     <div class="row"><button class="btn primary" id="fa_migrar">Proteger agora</button></div>
     <div class="ver">CDP v${APP_VERSION}</div>
@@ -2333,7 +2333,7 @@ async function acaoCriarBase(antigo){
   if (!nome) return toast('Informe seu nome.','err');
   if (!em) return toast('Informe seu e-mail — é com ele que você entra.','err');
   if (!emailValido(em)) return toast('E-mail inválido.','err');
-  if ((s1||'').length < 8) return toast('A senha precisa de pelo menos 8 caracteres.','err');
+  if ((s1||'').length < 6) return toast('A senha precisa de pelo menos 6 caracteres.','err');
   if (s1 !== s2) return toast('As senhas não conferem.','err');
   toast('Preparando...');
   if (antigo) {
@@ -2394,7 +2394,7 @@ async function acaoRecuperar(){
   if (!codigo) return toast('Digite o código.','err');
   if (!em) return toast('Informe seu e-mail — é com ele que você entra.','err');
   if (!emailValido(em)) return toast('E-mail inválido.','err');
-  if ((s1||'').length < 8) return toast('A senha precisa de pelo menos 8 caracteres.','err');
+  if ((s1||'').length < 6) return toast('A senha precisa de pelo menos 6 caracteres.','err');
   if (s1 !== s2) return toast('As senhas não conferem.','err');
   if (!PAYLOAD) PAYLOAD = loadPayload();
   try {
