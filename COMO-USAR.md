@@ -42,28 +42,33 @@ Instalado, o app abre com ícone próprio, em janela própria e **funciona sem i
 
 ---
 
-## 1.1 Entrar: senha por usuário
+## 1.1 Entrar: e-mail e senha
 
-A base é comum à família, mas **só abre com a senha de alguém**. O conteúdo fica cifrado
-(AES-GCM 256) no aparelho e no Supabase — sem uma senha, nem o banco consegue ler.
+A base é comum à família, mas **só abre com o e-mail e a senha de alguém**. O conteúdo fica
+cifrado (AES-GCM 256) no aparelho e no Supabase — sem a senha, nem o banco consegue ler.
+
+> **Importante:** o usuário do app **não é** o usuário do Supabase. Criar um usuário no painel do
+> Supabase serve para administrar o banco; o app tem as próprias pessoas e senhas, cadastradas
+> dentro dele. O e-mail do app é só o identificador do login.
 
 **Primeira vez (você):**
 1. Abra o app → **Criar a base da família**.
-2. Digite seu nome e uma senha (mínimo 8 caracteres).
-3. **Guarde o código de recuperação** que aparece: ele é a única forma de reabrir a base se
-   todos esquecerem as senhas. Baixe o arquivo ou anote em lugar seguro.
+2. Digite nome, **e-mail** e uma senha (mínimo 8 caracteres).
+3. **Guarde o código de recuperação**: é a única forma de reabrir a base se todos esquecerem as
+   senhas. Baixe o arquivo ou anote em lugar seguro.
 
 **Cadastrar as outras pessoas (administrador):**
-1. **Cadastros → Usuários → cadastre o nome** e o papel (membro ou administrador).
+1. **Cadastros → Usuários**: nome, **e-mail** e o papel (membro ou administrador) → **Cadastrar pessoa**.
 2. Na linha da pessoa, toque em **senha** e crie uma senha provisória.
 3. Passe a senha para ela por um canal seguro; ela troca em **Ajustes → Trocar minha senha**.
 
-**Entrar em outro aparelho:** abra o endereço, escolha seu nome, digite sua senha. A base baixa
-sozinha do Supabase.
+**Entrar em outro aparelho:** abra o endereço, digite **e-mail e senha**. A base baixa sozinha.
 
-**Esqueceu a senha:** na tela de entrada, **Esqueci a senha** → use o código de recuperação para
-definir uma senha nova. O administrador também pode redefinir a senha de qualquer pessoa em
-Cadastros → Usuários → **senha**.
+**Esqueceu a senha:** na tela de entrada, **Esqueci a senha** → código de recuperação → novo e-mail e
+nova senha. O administrador também pode redefinir a senha de qualquer pessoa em Cadastros → Usuários → **senha**.
+
+**Errou o e-mail de alguém?** Cadastros → Usuários → botão **✎** na linha da pessoa: dá para corrigir
+nome e e-mail (também serve para dar e-mail a quem foi cadastrado antes, só com nome).
 
 **Sair:** botão ⏻ no topo (ou Ajustes → Sair). A base local continua guardada e cifrada.
 

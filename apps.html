@@ -154,7 +154,7 @@ header{border-bottom:1px solid var(--line)}
 <nav id="tabs"></nav>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Familia */
-const APP_VERSION = '1.2.1';
+const APP_VERSION = '1.2.2';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -1037,7 +1037,8 @@ function viewCadastros(){
     body = `<div class="card"><b>Nova pessoa</b>
       <div class="hint">Você cadastra o nome e o papel. Depois toque em <b>senha</b> na linha da pessoa para criar uma senha provisória e passe para ela; ela troca em Ajustes.</div>
       <div class="grid2"><label>Nome<input id="u_nome" placeholder="Nome da pessoa"></label>
-      <label>Papel<select id="u_papel"><option value="membro">Membro (lança e vê tudo)</option><option value="admin">Administrador (também gerencia pessoas)</option></select></label></div>
+      <label>E-mail (usado para entrar)<input id="u_email" type="email" inputmode="email" autocapitalize="none" placeholder="pessoa@email.com"></label></div>
+      <label>Papel<select id="u_papel"><option value="membro">Membro (lança e vê tudo)</option><option value="admin">Administrador (também gerencia pessoas)</option></select></label>
       <button class="btn primary" id="addUser">Cadastrar pessoa</button></div>
       <div class="card">${listaCadastro('usuarios')}</div>`;
   }
@@ -1061,7 +1062,7 @@ function listaCadastro(kind){
     if (kind === 'usuarios') {
       const n = db.lancamentos.filter(l=>l.usuarioId===x.id).length;
       const temSenha = (db.chaves||[]).some(c=>c.userId===x.id);
-      extra = '<div class="mini muted">'+(x.papel==='admin'?'administrador · ':'')+n+' lançamentos · '+(temSenha?'senha definida':'<b class="warn">sem senha</b>')+'</div>';
+      extra = '<div class="mini muted">'+(x.email?esc(x.email)+' · ':'<b class="warn">sem e-mail</b> · ')+(x.papel==='admin'?'administrador · ':'')+n+' lançamentos · '+(temSenha?'senha definida':'<b class="warn">sem senha</b>')+'</div>';
     }
     h += '<tr><td><b>'+esc(x.nome)+'</b>'+extra+'</td><td class="r nowrap">'+
       (kind==='usuarios' ? '<button class="btn xs" data-senha="'+x.id+'">senha</button>' : '')+
@@ -1661,9 +1662,14 @@ function onClickHandler(e){
   /* CRUD cadastros */
   if (b.id === 'addUser') {
     const n = $('#u_nome').value.trim();
+    const em = normEmail($('#u_email').value);
     if (!n) return toast('Informe o nome.','err');
+    if (!em) return toast('Informe o e-mail — é com ele que a pessoa entra.','err');
+    if (!emailValido(em)) return toast('E-mail inválido.','err');
     if (!ehAdmin()) return toast('Só o administrador cadastra pessoas.','err');
-    db.users.push(mark({ id: uid('u'), nome: n, cor: '#e07a5f', papel: $('#u_papel').value, criadoEm: new Date().toISOString() }));
+    const repetido = (db.users || []).some(x => normEmail(x.email) === em);
+    if (repetido) return toast('Já existe alguém com este e-mail.','err');
+    db.users.push(mark({ id: uid('u'), nome: n, email: em, cor: '#e07a5f', papel: $('#u_papel').value, criadoEm: new Date().toISOString() }));
     saveLocal(); schedulePush(); render();
     toast('Pessoa cadastrada. Agora toque em "senha" para criar a senha provisória.');
     return;
@@ -1713,8 +1719,19 @@ function onClickHandler(e){
     const arr = kind === 'usuarios' ? db.users : db[kind];
     const o = byId(arr, id);
     if (!o) return;
-    const n = window.prompt('Novo nome:', o.nome);
-    if (n && n.trim()) { o.nome = n.trim(); mark(o); saveLocal(); schedulePush(); render(); }
+    const n = window.prompt('Nome:', o.nome);
+    if (n === null) return;
+    if (n.trim()) o.nome = n.trim();
+    if (kind === 'usuarios') {
+      const em = window.prompt('E-mail (usado para entrar):', o.email || '');
+      if (em !== null) {
+        const limpo = normEmail(em);
+        if (limpo && !emailValido(limpo)) return toast('E-mail inválido — nada foi alterado.','err');
+        if (limpo && (db.users || []).some(x => x.id !== o.id && normEmail(x.email) === limpo)) return toast('Já existe alguém com este e-mail.','err');
+        o.email = limpo;
+      }
+    }
+    mark(o); saveLocal(); schedulePush(); render();
     return;
   }
   if (b.dataset.remover) {
@@ -1991,7 +2008,7 @@ function segredoDe(o){
 }
 function metaUsuarios(lista){
   return (lista || []).map(u => ({
-    id: u.id, nome: u.nome, cor: u.cor || '#1b9c85', papel: u.papel || 'membro',
+    id: u.id, nome: u.nome, email: u.email || '', cor: u.cor || '#1b9c85', papel: u.papel || 'membro',
     criadoEm: u.criadoEm || '', updatedAt: u.updatedAt || ''
   }));
 }
@@ -2063,6 +2080,30 @@ function nomesDaBase(){
   return [];
 }
 
+/* ---------- e-mail como identificador ---------- */
+function normEmail(v){
+  return String(v || '').trim().toLowerCase();
+}
+function emailValido(e){
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normEmail(e));
+}
+/* procura pelo e-mail; quem ainda não tem e-mail entra pelo nome */
+function acharPorEmail(entrada){
+  const e = normEmail(entrada);
+  const lista = nomesDaBase();
+  if (!e) return null;
+  const porEmail = lista.filter(u => u.email && normEmail(u.email) === e)[0];
+  if (porEmail) return porEmail;
+  /* compatibilidade com a base antiga (só nome) */
+  return lista.filter(u => !u.email && normEmail(u.nome) === e)[0] || null;
+}
+
+async function entrarComEmail(entrada, senha){
+  const u = acharPorEmail(entrada);
+  if (!u) return { ok: false, erro: 'e-mail não encontrado nesta base' };
+  return entrarCom(u.id, senha);
+}
+
 async function entrarCom(userId, senha){
   const lista = nomesDaBase();
   const u = lista.filter(x => x.id === userId)[0];
@@ -2078,12 +2119,12 @@ async function entrarCom(userId, senha){
 }
 
 /* cria a primeira conta (dona da base) */
-async function criarBase(nome, senha){
+async function criarBase(nome, senha, email){
   DEK_RAW = rnd(32);
   const id = uid('u');
   const rec = gerarCodigoRecuperacao();
   const chaves = [ await embrulharPara(senha, id), await embrulharPara(rec, 'recuperacao') ];
-  const u = mark({ id: id, nome: nome, cor: '#1b9c85', papel: 'admin', criadoEm: new Date().toISOString() });
+  const u = mark({ id: id, nome: nome, email: normEmail(email), cor: '#1b9c85', papel: 'admin', criadoEm: new Date().toISOString() });
   db = defaultDB();
   db.users = [u];
   db.chaves = chaves;
@@ -2109,14 +2150,14 @@ function gerarCodigoRecuperacao(){
   return s.slice(0,5) + '-' + s.slice(5,10) + '-' + s.slice(10,15) + '-' + s.slice(15,20);
 }
 /* recria a base a partir do código de recuperação */
-async function entrarComRecuperacao(codigo, novaSenha, nome){
+async function entrarComRecuperacao(codigo, novaSenha, nome, email){
   const e0 = (PAYLOAD && PAYLOAD.chaves || []).filter(c => c.userId === 'recuperacao')[0];
   if (!e0) throw new Error('sem código de recuperação nesta base');
   const ok = await abrirEmbrulho(codigo.trim().toUpperCase(), e0);
   if (!ok) throw new Error('código de recuperação incorreto');
   const id = uid('u');
   const nova = await embrulharPara(novaSenha, id);
-  const u = mark({ id: id, nome: nome || 'Administrador', cor: '#1b9c85', papel: 'admin', criadoEm: new Date().toISOString() });
+  const u = mark({ id: id, nome: nome || 'Administrador', email: normEmail(email), cor: '#1b9c85', papel: 'admin', criadoEm: new Date().toISOString() });
   PAYLOAD.chaves = (PAYLOAD.chaves || []).filter(c => c.userId !== 'recuperacao').concat([nova, await embrulharPara(codigo.trim().toUpperCase(), 'recuperacao')]);
   PAYLOAD.users = (PAYLOAD.users || []).concat(metaUsuarios([u]));
   db = await abrirPayload({ v: 3, users: PAYLOAD.users, chaves: PAYLOAD.chaves, iv: PAYLOAD.iv, ct: PAYLOAD.ct });
@@ -2129,10 +2170,10 @@ async function entrarComRecuperacao(codigo, novaSenha, nome){
 }
 
 /* cria uma conta nova (só administrador) */
-async function criarUsuario(nome, senha, papel){
+async function criarUsuario(nome, senha, papel, email){
   if (!ehAdmin()) throw new Error('só o administrador cadastra pessoas');
   const id = uid('u');
-  db.users.push(mark({ id: id, nome: nome, cor: '#e07a5f', papel: papel || 'membro', criadoEm: new Date().toISOString() }));
+  db.users.push(mark({ id: id, nome: nome, email: normEmail(email), cor: '#e07a5f', papel: papel || 'membro', criadoEm: new Date().toISOString() }));
   db.chaves = (db.chaves || []).concat([ await embrulharPara(senha, id) ]);
   await saveLocal();
   return id;
@@ -2168,22 +2209,23 @@ function viewTrancado(){
   if (!temBase && !temLocal) return viewPrimeiroAcesso();
   if (temLocal && !temBase) return viewMigrar();
 
-  let ops = lista.map(u =>
-    '<option value="'+esc(u.id)+'">'+esc(u.nome)+(u.papel==='admin'?' (administrador)':'')+'</option>').join('');
+  const dica = lista.filter(u => u.email).map(u => u.email).join(', ');
 
   return `
   <div class="card login">
     <div class="brand-big"><span class="logo">◗</span> CDP</div>
     <h2>Entrar</h2>
     <p class="hint">A base é comum à família, mas só abre com a senha de alguém. Seus dados ficam cifrados no aparelho e na nuvem.</p>
-    <label>Quem é você<select id="lg_user">${ops}</select></label>
+    <label>Seu e-mail<input type="email" id="lg_email" autocomplete="username" inputmode="email" placeholder="seu@email.com" autocapitalize="none"></label>
     <label>Senha<input type="password" id="lg_senha" autocomplete="current-password" placeholder="sua senha"></label>
     <div class="row"><button class="btn primary" id="lg_entrar">Entrar</button></div>
+    ${dica ? '<div class="hint">Nesta base: ' + esc(dica) + '</div>' : ''}
     <div class="row"><button class="btn xs" id="lg_esqueci">Esqueci a senha</button></div>
     <div id="lg_rec" style="display:none">
       <div class="hint">Use o <b>código de recuperação</b> que apareceu quando a base foi criada. Ele abre a base e deixa você definir uma senha nova.</div>
       <label>Código de recuperação<input id="lg_codigo" placeholder="XXXXX-XXXXX-XXXXX-XXXXX"></label>
       <label>Seu nome<input id="lg_nome" placeholder="Como você quer aparecer"></label>
+      <label>Seu e-mail (é com ele que você entra)<input id="lg_email_novo" type="email" inputmode="email" autocapitalize="none" placeholder="seu@email.com"></label>
       <label>Senha nova<input type="password" id="lg_nova" autocomplete="new-password"></label>
       <label>Repita a senha nova<input type="password" id="lg_nova2" autocomplete="new-password"></label>
       <div class="row"><button class="btn primary" id="lg_rec_ok">Definir senha</button></div>
@@ -2201,6 +2243,7 @@ function viewPrimeiroAcesso(){
     <h2>Criar a base da família</h2>
     <p class="hint">Você será o administrador: poderá cadastrar as outras pessoas. Escolha uma senha — ela cifra os dados, então <b>sem ela ninguém abre a base</b>, nem nós.</p>
     <label>Seu nome<input id="fa_nome" placeholder="Como você quer aparecer nos lançamentos"></label>
+    <label>Seu e-mail (é com ele que você entra)<input id="fa_email" type="email" inputmode="email" autocapitalize="none" placeholder="seu@email.com"></label>
     <label>Senha<input type="password" id="fa_senha" autocomplete="new-password" placeholder="mínimo 8 caracteres"></label>
     <label>Repita a senha<input type="password" id="fa_senha2" autocomplete="new-password"></label>
     <div class="row"><button class="btn primary" id="fa_criar">Criar base</button></div>
@@ -2215,6 +2258,7 @@ function viewMigrar(){
     <h2>Proteger a base deste aparelho</h2>
     <p class="hint">Este aparelho já tem lançamentos salvos sem senha. Agora o CDP passou a cifrar tudo. Crie a senha do administrador e os dados serão convertidos para o formato protegido.</p>
     <label>Seu nome<input id="fa_nome" value="${esc((legadoLocal().users[0]||{}).nome||'')}" placeholder="Seu nome"></label>
+    <label>Seu e-mail (é com ele que você entra)<input id="fa_email" type="email" inputmode="email" autocapitalize="none" placeholder="seu@email.com"></label>
     <label>Senha<input type="password" id="fa_senha" autocomplete="new-password" placeholder="mínimo 8 caracteres"></label>
     <label>Repita a senha<input type="password" id="fa_senha2" autocomplete="new-password"></label>
     <div class="row"><button class="btn primary" id="fa_migrar">Proteger agora</button></div>
@@ -2223,11 +2267,12 @@ function viewMigrar(){
 
 /* ---------- ações das telas ---------- */
 async function acaoEntrar(){
-  const id = $('#lg_user').value;
+  const email = ($('#lg_email').value || '').trim();
   const senha = $('#lg_senha').value;
+  if (!email) return toast('Digite seu e-mail.','err');
   if (!senha) return toast('Digite a senha.','err');
   toast('Abrindo...');
-  const r = await entrarCom(id, senha);
+  const r = await entrarComEmail(email, senha);
   if (!r.ok) { toast(r.erro, 'err'); $('#lg_senha').value=''; return; }
   await finalizarEntrada();
 }
@@ -2248,8 +2293,11 @@ async function finalizarEntrada(){
 
 async function acaoCriarBase(antigo){
   const nome = ($('#fa_nome').value || '').trim();
+  const em = normEmail($('#fa_email') ? $('#fa_email').value : '');
   const s1 = $('#fa_senha').value, s2 = $('#fa_senha2').value;
   if (!nome) return toast('Informe seu nome.','err');
+  if (!em) return toast('Informe seu e-mail — é com ele que você entra.','err');
+  if (!emailValido(em)) return toast('E-mail inválido.','err');
   if ((s1||'').length < 8) return toast('A senha precisa de pelo menos 8 caracteres.','err');
   if (s1 !== s2) return toast('As senhas não conferem.','err');
   toast('Preparando...');
@@ -2258,7 +2306,7 @@ async function acaoCriarBase(antigo){
     DEK_RAW = rnd(32);
     const id = uid('u');
     const rec = gerarCodigoRecuperacao();
-    const u = mark({ id: id, nome: nome, cor: '#1b9c85', papel: 'admin', criadoEm: new Date().toISOString() });
+    const u = mark({ id: id, nome: nome, email: em, cor: '#1b9c85', papel: 'admin', criadoEm: new Date().toISOString() });
     const velho = migrate(antigo);
     velho.users = (velho.users || []).map(x => (x.id === (antigo.config||{}).currentUser ? Object.assign({}, x, {papel:'admin'}) : x));
     if (!velho.users.some(x => x.id === id)) velho.users.push(u);
@@ -2272,7 +2320,7 @@ async function acaoCriarBase(antigo){
     mostrarRecuperacao(rec);
     return;
   }
-  const rec = await criarBase(nome, s1);
+  const rec = await criarBase(nome, s1, em);
   mostrarRecuperacao(rec);
 }
 
@@ -2305,14 +2353,17 @@ function mostrarRecuperacao(codigo){
 async function acaoRecuperar(){
   const codigo = $('#lg_codigo').value.trim().toUpperCase();
   const nome = ($('#lg_nome').value || '').trim() || 'Administrador';
+  const em = normEmail($('#lg_email_novo') ? $('#lg_email_novo').value : '');
   const s1 = $('#lg_nova').value, s2 = $('#lg_nova2').value;
   if (!codigo) return toast('Digite o código.','err');
+  if (!em) return toast('Informe seu e-mail — é com ele que você entra.','err');
+  if (!emailValido(em)) return toast('E-mail inválido.','err');
   if ((s1||'').length < 8) return toast('A senha precisa de pelo menos 8 caracteres.','err');
   if (s1 !== s2) return toast('As senhas não conferem.','err');
   if (!PAYLOAD) PAYLOAD = loadPayload();
   try {
     toast('Abrindo...');
-    await entrarComRecuperacao(codigo, s1, nome);
+    await entrarComRecuperacao(codigo, s1, nome, em);
     await finalizarEntrada();
     toast('Base aberta com a senha nova.');
   } catch (e) { toast(e.message, 'err'); }
