@@ -59,18 +59,12 @@ com a sua base separada — use *Ajustes → Backup/Restaurar* ou configure a nu
 
 ### 3.1 Supabase (recomendado)
 
-1. No seu projeto: **SQL Editor → New query**, cole todo o **`supabase.sql`** e clique em **Run**.
-2. No fim do arquivo, troque `TROQUE-ESTA-SENHA-POR-UMA-LONGA` pela senha da família e rode
-   aquele trecho sozinho. É o **token** que o app pede — a mesma senha em todos os aparelhos.
-3. Em **Project Settings → API**, copie a **Project URL** e a chave **anon public**.
+1. No **SQL Editor** do seu projeto, cole todo o **`supabase-cdp-ja-configurado.sql`** e clique
+   em **Run** — ele já vem com o token da família preenchido, não precisa editar nada.
+2. Em **Project Settings → API**, copie a **Project URL** e a chave **anon / publishable**.
    (A chave *service_role* nunca vai no app: ela ignora a segurança do banco.)
-4. No app: **Ajustes → Sincronização → Supabase**, cole endereço, chave anon e token,
-   e toque em **Salvar e testar**. Repita em cada aparelho.
-
-Como funciona: o app manda só o que mudou e recebe a base já mesclada. Em conflito vence o
-registro mais recente; exclusões são lembradas para não voltarem de outro aparelho. Quem lê e
-grava é a função `cdp_sync`, que confere o token dentro do banco — as tabelas ficam com RLS
-ligado e sem policy, então a chave anon sozinha não abre nada.
+3. No app: **Ajustes → Sincronização → Supabase**, cole endereço, chave anon e o token
+   **`cdp-6CNK-CX5J`**, e toque em **Salvar e testar**. Repita em cada aparelho.
 
 ### 3.2 Alternativa: Google Drive
 
