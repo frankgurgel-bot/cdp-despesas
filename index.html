@@ -1,0 +1,1681 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1620">
+<meta name="description" content="CDP — Controle de Despesas Pessoais da família: lançamentos por usuário, centros de custo, subtipos, formas de pagamento, faturas de cartão e relatórios por período.">
+<title>CDP — Controle de Despesas</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="icon" href="icon.svg">
+<style>:root{
+  --bg:#0f1620; --bg2:#131d29; --card:#182534; --card2:#1e2d3f; --line:#27384c;
+  --txt:#e8eef5; --muted:#8ea3ba; --accent:#1fb8a0; --accent2:#0e8f7c;
+  --neg:#ff7a6b; --ok:#4fd08a; --warn:#f2b544; --radius:14px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{
+  background:radial-gradient(1200px 600px at 80% -10%, #1c3346 0%, transparent 60%), var(--bg);
+  color:var(--txt); font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  padding-bottom:96px; min-height:100vh;
+}
+header{
+  position:sticky; top:0; z-index:30; display:flex; align-items:center; gap:10px;
+  padding:10px 14px; background:rgba(15,22,32,.92); backdrop-filter:blur(12px);
+  border-bottom:1px solid var(--line);
+}
+.brand{display:flex;align-items:center;gap:9px;font-weight:700;letter-spacing:.3px}
+.logo{width:28px;height:28px;border-radius:9px;background:linear-gradient(140deg,var(--accent),#127a9a);display:grid;place-items:center;font-size:15px}
+header .sp{flex:1}
+.pill-user{background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.dot-ok{background:var(--ok)} .dot-cloud{background:#4aa8ff} .dot-err{background:var(--neg)}
+main{max-width:1080px;margin:0 auto;padding:14px 12px 20px}
+h2{margin:0 0 8px;font-size:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:14px;margin-bottom:12px}
+.card b{font-size:14px;letter-spacing:.2px}
+label{display:block;font-size:12.5px;color:var(--muted);margin:8px 0 4px;font-weight:600}
+input,select,textarea{
+  width:100%;background:var(--bg2);border:1px solid var(--line);color:var(--txt);
+  border-radius:10px;padding:11px 12px;font-size:15px;font-family:inherit;
+}
+input[type=color]{padding:3px;height:42px}
+input:focus,select:focus{outline:none;border-color:var(--accent2);box-shadow:0 0 0 3px rgba(31,184,160,.15)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:520px){.grid2{grid-template-columns:1fr}}
+.grid2cards{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:720px){.grid2cards{grid-template-columns:1fr}}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.row.between{justify-content:space-between}
+.btn{
+  background:var(--card2);border:1px solid var(--line);color:var(--txt);border-radius:10px;
+  padding:11px 16px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;
+}
+.btn:active{transform:scale(.98)}
+.btn.primary{background:linear-gradient(140deg,var(--accent),var(--accent2));border-color:transparent;color:#04231f}
+.btn.danger{background:transparent;border-color:#5a2b2b;color:var(--neg)}
+.btn.xs{padding:5px 9px;font-size:12px;border-radius:8px}
+.btn.file{display:inline-block}
+.seg{display:flex;gap:6px;background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:4px;margin-bottom:6px;overflow-x:auto}
+.seg button{flex:1;background:transparent;border:0;color:var(--muted);padding:9px 10px;border-radius:9px;font-weight:600;font-size:13.5px;cursor:pointer;white-space:nowrap;font-family:inherit}
+.seg button.on{background:var(--card2);color:var(--txt);box-shadow:0 1px 0 rgba(255,255,255,.04)}
+.seg.small button{font-size:12px;padding:7px 9px}
+.hint{font-size:12.5px;color:var(--muted);margin:8px 0 2px}
+.mini{font-size:11.5px}
+.muted{color:var(--muted)}
+.ok{color:var(--ok)} .neg{color:var(--neg)} .warn{color:var(--warn)}
+.empty{padding:18px;text-align:center;color:var(--muted);font-size:13.5px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
+@media(max-width:760px){.kpis{grid-template-columns:1fr 1fr}}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:12px}
+.kpi span{display:block;font-size:11.5px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+.kpi b{display:block;font-size:20px;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.kpi i{font-size:11.5px;color:var(--muted);font-style:normal}
+.tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:8px}
+.tbl{width:100%;border-collapse:collapse;font-size:13.5px}
+.tbl th{text-align:left;color:var(--muted);font-size:11.5px;text-transform:uppercase;letter-spacing:.4px;padding:8px 6px;border-bottom:1px solid var(--line);font-weight:700;white-space:nowrap}
+.tbl td{padding:9px 6px;border-bottom:1px solid rgba(39,56,76,.5);vertical-align:top}
+.tbl tr:last-child td{border-bottom:0}
+.tbl .r{text-align:right;font-variant-numeric:tabular-nums}
+.tbl tr.rec td{color:var(--ok)}
+.tbl tr.tot td{border-top:2px solid var(--line);font-weight:700}
+.nowrap{white-space:nowrap}
+.pill{background:var(--card2);border-radius:6px;padding:1px 6px;font-size:11px;color:var(--muted)}
+.tag{display:inline-block;background:rgba(31,184,160,.12);color:var(--accent);border-radius:6px;padding:1px 6px;font-size:10.5px;margin:2px 3px 0 0}
+.tags{line-height:1.1}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chip{background:var(--bg2);border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:11.5px;color:var(--muted)}
+.chip b{color:var(--txt);font-size:12px}
+.chklist{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0}
+.chk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--txt);font-weight:500;margin:0}
+.chk input{width:auto}
+.chart{overflow-x:auto;margin:8px 0;-webkit-overflow-scrolling:touch}
+svg.curve{width:100%;min-width:400px;height:230px}
+svg.curve .gl{stroke:#27384c;stroke-width:1;stroke-dasharray:3 4}
+svg.curve .al{fill:#8ea3ba;font-size:10.5px}
+svg.curve .ar{fill:rgba(31,184,160,.13)}
+svg.curve .ln{fill:none;stroke:var(--accent);stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}
+svg.curve .cd{fill:var(--accent);stroke:#0f1620;stroke-width:1.5}
+.fat.pago{opacity:.72;border-color:#2a5c44}
+.big{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+.welcome h2{font-size:22px}
+.welcome p{color:var(--muted);font-size:14px;margin:0 0 10px}
+header{border-bottom:1px solid var(--line)}
+.tab{background:transparent;border:0;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;font-weight:600;padding:6px 4px;cursor:pointer;font-family:inherit}
+.tab .ic{font-size:19px;line-height:1}
+.tab.on{color:var(--accent)}
+#tabs{position:fixed;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(6,1fr);background:rgba(19,29,41,.97);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:6px 2px 8px;z-index:40}
+.toast{position:fixed;left:50%;transform:translateX(-50%) translateY(30px);bottom:88px;background:#22324a;border:1px solid var(--line);color:var(--txt);padding:11px 16px;border-radius:12px;font-size:13.5px;opacity:0;transition:.25s;pointer-events:none;z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.4);max-width:88vw}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.toast.err{background:#4a2027;border-color:#7a3340;color:#ffd5d0}
+@media print{
+  header,#tabs,.card:first-child .row,.btn,.seg{display:none !important}
+  body{background:#fff;color:#111;padding:0}
+  .card,.kpi{border-color:#ccc;background:#fff;color:#111;break-inside:avoid}
+  .kpi b,.tbl td,.tbl th,.big{color:#111}
+  svg.curve .ar{fill:rgba(31,184,160,.2)}
+  svg.curve .ln{stroke:#0a7d6b}
+  main{max-width:none;padding:0}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">◗</span>CDP</div>
+  <div class="sp"></div>
+  <span class="dot dot-ok" id="syncDot" title="Salvo neste aparelho"></span>
+  <button class="pill-user" id="usrTrocar" title="Usuário atual">Usuário</button>
+</header>
+<main id="view"></main>
+<nav id="tabs"></nav>
+<script>'use strict';
+/* CDP — Controle de Despesas Pessoais da Familia */
+const APP_VERSION = '1.0.0';
+const LS_KEY = 'cdp.db.v1';
+const CFG_KEY = 'cdp.cfg.v1';
+
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.prototype.slice.call((r || document).querySelectorAll(s));
+const uid = p => p + '_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const MESES_C = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
+
+function money(v){ return (Number(v)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}); }
+function moneyShort(v){
+  const n = Number(v)||0, a = Math.abs(n);
+  if (a >= 1000000) return 'R$ ' + (n/1000000).toLocaleString('pt-BR',{maximumFractionDigits:1}) + 'mi';
+  if (a >= 1000) return 'R$ ' + (n/1000).toLocaleString('pt-BR',{maximumFractionDigits:1}) + 'k';
+  return 'R$ ' + n.toLocaleString('pt-BR',{maximumFractionDigits:0});
+}
+function pctStr(v){ return (Number(v)||0).toLocaleString('pt-BR',{maximumFractionDigits:1}) + '%'; }
+function num(v){
+  if (typeof v === 'number') return v;
+  if (v == null || v === '') return 0;
+  let s = String(v).trim().replace(/[R$\s\u00a0]/g,'');
+  let neg = false;
+  if (s.charAt(0) === '-') { neg = true; s = s.slice(1); }
+  if (s.indexOf(',') >= 0) s = s.replace(/\./g,'').replace(',','.');
+  const n = parseFloat(s);
+  return isNaN(n) ? 0 : (neg ? -n : n);
+}
+const pad2 = n => String(n).padStart(2,'0');
+function ymd(d){ return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate()); }
+function parseYMD(s){
+  if (!s) return null;
+  const p = String(s).split('-').map(Number);
+  if (p.length < 3 || !p[0]) return null;
+  return new Date(p[0], p[1]-1, p[2]);
+}
+function fmtD(s){ const p = String(s||'').split('-'); return p.length<3 ? (s||'') : p[2]+'/'+p[1]+'/'+p[0]; }
+function fmtDM(s){ const p = String(s||'').split('-'); return p.length<3 ? (s||'') : p[2]+'/'+p[1]; }
+function todayISO(){ return ymd(new Date()); }
+function mkOf(iso){ return String(iso||'').slice(0,7); }
+function mlab(mk){ const p = String(mk).split('-').map(Number); return MESES_C[p[1]-1]+'/'+String(p[0]).slice(2); }
+function mlabFull(mk){ const p = String(mk).split('-').map(Number); return MESES[p[1]-1]+' de '+p[0]; }
+function addMonths(mk, delta){ const p = mk.split('-').map(Number); const d = new Date(p[0], p[1]-1+delta, 1); return d.getFullYear()+'-'+pad2(d.getMonth()+1); }
+function daysInMonth(y, m){ return new Date(y, m, 0).getDate(); } /* m 1..12 */
+function monthRange(mk){ const p = mk.split('-').map(Number); return { ini: mk+'-01', fim: mk+'-'+pad2(daysInMonth(p[0],p[1])) }; }
+function monthsBetween(ini, fim){
+  let a = mkOf(ini), b = mkOf(fim), out = [];
+  if (!a || !b) return out;
+  let guard = 0;
+  while (a <= b && guard < 240) { out.push(a); a = addMonths(a, 1); guard++; }
+  return out;
+}
+function presetRange(kind){
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth()+1;
+  if (kind === 'mes') return { ini: y+'-'+pad2(m)+'-01', fim: y+'-'+pad2(m)+'-'+pad2(daysInMonth(y,m)) };
+  if (kind === 'mespassado'){
+    const d = new Date(y, m-2, 1), yy = d.getFullYear(), mm = d.getMonth()+1;
+    return { ini: yy+'-'+pad2(mm)+'-01', fim: yy+'-'+pad2(mm)+'-'+pad2(daysInMonth(yy,mm)) };
+  }
+  if (kind === 'ano') return { ini: y+'-01-01', fim: y+'-12-31' };
+  if (kind === '90'){ const d = new Date(); d.setDate(d.getDate()-89); return { ini: ymd(d), fim: todayISO() }; }
+  if (kind === '12m'){ const d = new Date(y, m-12, 1); return { ini: ymd(d), fim: todayISO() }; }
+  return { ini: y+'-'+pad2(m)+'-01', fim: todayISO() };
+}
+
+/* ---------- estado ---------- */
+let db = null;
+let cfg = { cloudUrl: '', token: '', lastSync: null, mode: 'local' };
+let ui = { tab: 'lancar', filt: {}, rep: {}, fat: {}, form: {}, sync: 'local' };
+
+function defaultDB(){
+  return {
+    version: 1,
+    updatedAt: null,
+    users: [],
+    centros: [],
+    subtipos: [],
+    formas: [
+      { id: 'f_pix',   nome: 'PIX',               credito: false },
+      { id: 'f_din',   nome: 'Dinheiro',          credito: false },
+      { id: 'f_deb',   nome: 'Cartão de Débito',  credito: false },
+      { id: 'f_cc',    nome: 'Cartão de Crédito', credito: true  },
+      { id: 'f_trans', nome: 'Transferência',     credito: false },
+      { id: 'f_bole',  nome: 'Boleto',            credito: false }
+    ],
+    cartoes: [],
+    lancamentos: [],
+    faturasPago: {},
+    config: { currentUser: '' }
+  };
+}
+
+function migrate(o){
+  const d = defaultDB();
+  if (!o || typeof o !== 'object') return d;
+  ['users','centros','subtipos','formas','cartoes','lancamentos'].forEach(k => { if (!Array.isArray(o[k])) o[k] = d[k]; });
+  if (!o.faturasPago || typeof o.faturasPago !== 'object') o.faturasPago = {};
+  if (!o.config) o.config = { currentUser: '' };
+  o.version = 1;
+  if (!o.formas.length) o.formas = d.formas;
+  o.subtipos.forEach(s => { if (!Array.isArray(s.centros)) s.centros = []; });
+  o.lancamentos.forEach(l => { if (!Array.isArray(l.tags)) l.tags = []; l.valor = Number(l.valor)||0; });
+  return o;
+}
+
+function loadLocal(){
+  try {
+    const s = localStorage.getItem(LS_KEY);
+    if (!s) return null;
+    return migrate(JSON.parse(s));
+  } catch (e) { return null; }
+}
+function saveLocal(){
+  try {
+    db.updatedAt = new Date().toISOString();
+    localStorage.setItem(LS_KEY, JSON.stringify(db));
+    setSync('local');
+    return true;
+  } catch (e) {
+    toast('Não consegui salvar neste aparelho. Faça backup na aba Ajustes.', 'err');
+    return false;
+  }
+}
+function saveCfg(){ try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch(e){} }
+function loadCfg(){
+  try { const s = localStorage.getItem(CFG_KEY); if (s) cfg = Object.assign(cfg, JSON.parse(s)); } catch(e){}
+  cfg.mode = cfg.cloudUrl ? 'nuvem' : 'local';
+}
+function setSync(kind){
+  ui.sync = kind;
+  const el = $('#syncDot');
+  if (!el) return;
+  el.className = 'dot ' + (kind === 'erro' ? 'dot-err' : kind === 'nuvem' ? 'dot-cloud' : 'dot-ok');
+  el.title = kind === 'erro' ? 'Falha ao sincronizar' : kind === 'nuvem' ? 'Salvo na nuvem' : 'Salvo neste aparelho';
+}
+
+/* ---------- helpers de cadastro ---------- */
+const byId = (arr, id) => arr.filter(x => x.id === id)[0] || null;
+function userName(id){ const u = byId(db.users, id); return u ? u.nome : '—'; }
+function centroName(id){ const c = byId(db.centros, id); return c ? c.nome : '—'; }
+function subtipoName(id){ const s = byId(db.subtipos, id); return s ? s.nome : '—'; }
+function formaName(id){ const f = byId(db.formas, id); return f ? f.nome : '—'; }
+function cartaoName(id){ const c = byId(db.cartoes, id); return c ? c.nome : '—'; }
+function currentUser(){
+  const id = db.config.currentUser;
+  if (id && byId(db.users, id)) return id;
+  return db.users.length ? db.users[0].id : '';
+}
+function subtiposDoCentro(centroId){
+  return db.subtipos.filter(s => !s.centros || !s.centros.length || s.centros.indexOf(centroId) >= 0);
+}
+
+/* ---------- navegação ---------- */
+const TABS = [
+  ['lancar','Lançar','+'], ['despesas','Despesas','▤'], ['relatorios','Relatórios','▥'],
+  ['faturas','Faturas','▭'], ['cadastros','Cadastros','⚙'], ['ajustes','Ajustes','⋯']
+];
+
+function render(){
+  const cur = currentUser();
+  const u = byId(db.users, cur);
+  $('#usrTrocar').innerHTML = u ? esc(u.nome.split(' ')[0]) : 'Usuário';
+  document.title = 'CDP — Controle de Despesas';
+  $$('#tabs .tab').forEach(b => b.classList.toggle('on', b.dataset.tab === ui.tab));
+  const v = $('#view');
+  if (ui.tab === 'lancar') v.innerHTML = viewLancar();
+  else if (ui.tab === 'despesas') v.innerHTML = viewDespesas();
+  else if (ui.tab === 'relatorios') v.innerHTML = viewRelatorios();
+  else if (ui.tab === 'faturas') v.innerHTML = viewFaturas();
+  else if (ui.tab === 'cadastros') v.innerHTML = viewCadastros();
+  else v.innerHTML = viewAjustes();
+  afterRender();
+}
+function afterRender(){
+  if (ui.tab === 'lancar') {
+    const d = $('#f_data'); if (d && !d.value) d.value = todayISO();
+    atualizaPreview();
+  }
+  if (ui.tab === 'despesas') { const a = $('#fl_ini'); if (a && !a.value) fillFilters(); }
+  if (ui.tab === 'relatorios') { drawReports(); }
+  if (ui.tab === 'faturas') { drawFaturas(); }
+}
+
+function go(tab, extra){
+  ui.tab = tab;
+  if (extra) Object.assign(ui, extra);
+  render();
+  window.scrollTo(0,0);
+}
+
+/* ---------- filtros comuns ---------- */
+function filterDefaults(){
+  const r = presetRange('mes');
+  return { ini: r.ini, fim: r.fim, usuario: '', centro: '', subtipo: '', forma: '', cartao: '', tipo: '', q: '' };
+}
+function opt(arr, val, labelFn, first){
+  let h = '<option value="">' + esc(first || 'Todos') + '</option>';
+  arr.forEach(x => { h += '<option value="'+esc(x.id)+'"'+(x.id===val?' selected':'')+'>'+esc(labelFn(x))+'</option>'; });
+  return h;
+}
+function selectOpts(list, val){
+  let h = '';
+  list.forEach(o => { h += '<option value="'+esc(o[0])+'"'+(o[0]===val?' selected':'')+'>'+esc(o[1])+'</option>'; });
+  return h;
+}
+
+function filtrar(f){
+  const ini = f.ini || '0000-01-01', fim = f.fim || '9999-12-31';
+  return db.lancamentos.filter(l => {
+    let ref = (f.base === 'data') ? (l.data || '') : (l.competencia || l.data || '');
+    if (f.base !== 'data') ref = mkOf(ref); /* competência é AAAA-MM */
+    const ri = (f.base !== 'data') ? mkOf(ini) : ini;
+    const rf = (f.base !== 'data') ? mkOf(fim) : fim;
+    if (ref < ri || ref > rf) return false;
+    if (f.usuario && l.usuarioId !== f.usuario) return false;
+    if (f.centro && l.centroId !== f.centro) return false;
+    if (f.subtipo && l.subtipoId !== f.subtipo) return false;
+    if (f.forma && l.formaId !== f.forma) return false;
+    if (f.cartao && l.cartaoId !== f.cartao) return false;
+    if (f.tipo && l.tipo !== f.tipo) return false;
+    if (f.q){
+      const q = f.q.toLowerCase();
+      const blob = (l.descricao+' '+(l.tags||[]).join(' ')+' '+(l.obs||'')).toLowerCase();
+      if (blob.indexOf(q) < 0) return false;
+    }
+    return true;
+  }).sort((a,b) => (b.data||'').localeCompare(a.data||'') || (b.criadoEm||'').localeCompare(a.criadoEm||''));
+}
+function sum(arr, f){ return arr.reduce((t,x) => t + (f ? f(x) : x.valor), 0); }
+function groupSum(arr, key){
+  const m = {};
+  arr.forEach(l => { const k = key(l); m[k] = (m[k]||0) + l.valor; });
+  return m;
+}
+
+/* ---------- view: lançar ---------- */
+function viewLancar(){
+  const F = ui.form;
+  const ehCredito = (() => { const f = byId(db.formas, F.formaId); return f && f.credito; })();
+  const sugestoes = Array.from(new Set(db.lancamentos.map(l => l.descricao))).filter(Boolean).slice(-40).reverse();
+  const users = db.users;
+  const cardOpt = db.cartoes.length
+    ? '<select id="f_cartao">' + opt(db.cartoes, F.cartaoId||'', c => c.nome + (c.bandeira ? ' · '+c.bandeira : ''), '—') + '</select>'
+    : '<div class="hint">Cadastre um cartão em <b>Cadastros</b> para lançar no crédito.</div>';
+  return `
+  <div class="card">
+    <div class="seg" id="segTipo">
+      <button class="on" data-tipo="D">Despesa</button><button data-tipo="R">Receita</button>
+    </div>
+    <div class="grid2">
+      <label>Data<input type="date" id="f_data" value="${esc(F.data||todayISO())}"></label>
+      <label>Valor (R$)<input type="text" inputmode="decimal" id="f_valor" placeholder="0,00" value="${esc(F.valor||'')}"></label>
+    </div>
+    <label>Descrição<input type="text" id="f_desc" list="dl_desc" placeholder="Ex.: Compra no mercado" value="${esc(F.descricao||'')}">
+      <datalist id="dl_desc">${sugestoes.map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
+    </label>
+    <div class="grid2">
+      <label>Usuário<select id="f_user">${users.length?opt(users,F.usuarioId||currentUser(),u=>u.nome,'—'):'<option value="">Cadastre um usuário</option>'}</select></label>
+      <label>Centro de custo<select id="f_centro">${opt(db.centros,F.centroId||'',c=>c.nome,'—')}</select></label>
+    </div>
+    <div class="grid2">
+      <label>Subtipo<select id="f_subtipo">${opt(subtiposDoCentro(F.centroId||''),F.subtipoId||'',s=>s.nome,'—')}</select></label>
+      <label>Forma de pagamento<select id="f_forma">${opt(db.formas,F.formaId||'',f=>f.nome,'—')}</select></label>
+    </div>
+    <div class="grid2" id="boxCartao" style="${ehCredito?'':'display:none'}">
+      <label>Cartão${cardOpt.replace('<select','<select')}</label>
+      <label>Parcelas<select id="f_parc">${selectOpts([['1','1x (à vista)'],['2','2x'],['3','3x'],['4','4x'],['5','5x'],['6','6x'],['7','7x'],['8','8x'],['9','9x'],['10','10x'],['11','11x'],['12','12x']],F.parcelas||'1')}</select></label>
+    </div>
+    <label>Tags <span class="hint">(separe por vírgula)</span><input type="text" id="f_tags" placeholder="ex.: feira, supermercado" value="${esc((F.tags||[]).join(', '))}"></label>
+    <label>Observação<input type="text" id="f_obs" value="${esc(F.obs||'')}"></label>
+    <div class="row">
+      <button class="btn primary" id="btnSalvar">${F.editing?'Salvar alteração':'Lançar'}</button>
+      <button class="btn" id="btnLimpar">Limpar</button>
+    </div>
+    <div class="hint" id="prevParcela"></div>
+    <div class="hint" id="prevComp"></div>
+  </div>
+  <div class="card">
+    <div class="row between"><b>Últimos lançamentos</b><button class="btn xs" data-go="despesas">ver todos</button></div>
+    ${tabelaLanc(db.lancamentos.slice().sort((a,b)=>(b.data||'').localeCompare(a.data||'')).slice(0,8), true)}
+  </div>`;
+}
+
+function formValues(){
+  const f = {
+    tipo: $('#segTipo .on').dataset.tipo,
+    data: $('#f_data').value,
+    valor: num($('#f_valor').value),
+    descricao: $('#f_desc').value.trim(),
+    usuarioId: $('#f_user').value,
+    centroId: $('#f_centro').value,
+    subtipoId: $('#f_subtipo').value,
+    formaId: $('#f_forma').value,
+    cartaoId: ($('#f_cartao') ? $('#f_cartao').value : ''),
+    parcelas: ($('#f_parc') ? num($('#f_parc').value) : 1) || 1,
+    tags: ($('#f_tags').value||'').split(',').map(s=>s.trim()).filter(Boolean),
+    obs: $('#f_obs').value.trim()
+  };
+  return f;
+}
+
+/* mês da fatura: compra depois do fechamento cai na fatura seguinte */
+function competenciaCartao(dataISO, cartaoId){
+  const base = mkOf(dataISO);
+  const c = byId(db.cartoes, cartaoId);
+  const fech = c ? parseInt(c.fechamento, 10) : 0;
+  if (!fech) return base;
+  const dia = parseInt(String(dataISO).slice(8, 10), 10);
+  return dia > fech ? addMonths(base, 1) : base;
+}
+
+function salvarLancamento(){
+  const f = formValues();
+  if (!f.data) return toast('Informe a data.','err');
+  if (!f.valor) return toast('Informe o valor.','err');
+  if (!f.descricao) return toast('Informe a descrição.','err');
+  if (!db.users.length) return toast('Cadastre um usuário em Cadastros.','err');
+  if (!f.usuarioId) return toast('Informe o usuário.','err');
+  if (!f.formaId) return toast('Informe a forma de pagamento.','err');
+
+  const forma = byId(db.formas, f.formaId);
+  const credito = forma && forma.credito;
+  if (credito && !f.cartaoId) {
+    if (db.cartoes.length) return toast('Escolha o cartão da compra.','err');
+  }
+
+  if (ui.form.editing) {
+    const l = byId(db.lancamentos, ui.form.editing);
+    if (l) {
+      const wasCredito = l.cartaoId;
+      l.tipo = f.tipo; l.data = f.data; l.valor = f.valor; l.descricao = f.descricao;
+      l.usuarioId = f.usuarioId; l.centroId = f.centroId; l.subtipoId = f.subtipoId;
+      l.formaId = f.formaId; l.tags = f.tags; l.obs = f.obs;
+      l.cartaoId = credito ? f.cartaoId : '';
+      l.competencia = credito ? competenciaCartao(f.data, f.cartaoId) : mkOf(f.data);
+      if (!credito) l.parcela = '';
+      l.updatedAt = new Date().toISOString();
+    }
+    ui.form = {};
+    saveLocal(); pushCloud();
+    toast('Alteração salva.');
+    render();
+    return;
+  }
+
+  const mk = credito ? competenciaCartao(f.data, f.cartaoId) : mkOf(f.data);
+  let total = f.valor;
+  if (credito && f.parcelas > 1) {
+    const n = f.parcelas;
+    const base = Math.floor((f.valor / n) * 100) / 100;
+    for (let i = 1; i <= n; i++) {
+      const valor = (i === n) ? Math.round((f.valor - base*(n-1))*100)/100 : base;
+      db.lancamentos.push({
+        id: uid('l'), tipo: f.tipo, data: f.data, valor: valor, descricao: f.descricao,
+        usuarioId: f.usuarioId, centroId: f.centroId, subtipoId: f.subtipoId, formaId: f.formaId,
+        cartaoId: f.cartaoId, competencia: addMonths(mk, i-1), parcela: i+'/'+n,
+        tags: f.tags, obs: f.obs, criadoEm: new Date().toISOString(), updatedAt: new Date().toISOString()
+      });
+    }
+  } else {
+    db.lancamentos.push({
+      id: uid('l'), tipo: f.tipo, data: f.data, valor: f.valor, descricao: f.descricao,
+      usuarioId: f.usuarioId, centroId: f.centroId, subtipoId: f.subtipoId, formaId: f.formaId,
+      cartaoId: credito ? f.cartaoId : '', competencia: mk, parcela: '',
+      tags: f.tags, obs: f.obs, criadoEm: new Date().toISOString(), updatedAt: new Date().toISOString()
+    });
+  }
+  saveLocal(); pushCloud();
+  ui.form = { usuarioId: f.usuarioId, centroId: f.centroId, formaId: f.formaId, cartaoId: f.cartaoId, data: f.data, tipo: f.tipo };
+  toast((f.parcelas>1 && credito) ? ('Lançado em '+f.parcelas+' parcelas.') : 'Lançamento salvo.');
+  render();
+}
+
+/* ---------- tabela de lançamentos ---------- */
+function tabelaLanc(list, compact){
+  if (!list.length) return '<div class="empty">Nenhum lançamento encontrado.</div>';
+  let h = '<div class="tbl-wrap"><table class="tbl"><thead><tr>' +
+    '<th>Data</th><th>Descrição</th>' + (compact ? '' : '<th>Usuário</th><th>Centro</th><th>Subtipo</th>') +
+    '<th>Forma</th><th class="r">Valor</th><th></th></tr></thead><tbody>';
+  list.forEach(l => {
+    const rec = l.tipo === 'R';
+    h += '<tr class="'+(rec?'rec':'')+'">' +
+      '<td class="nowrap">'+esc(fmtDM(l.data))+'</td>' +
+      '<td>'+esc(l.descricao)+(l.parcela?' <span class="pill">'+esc(l.parcela)+'</span>':'')+
+        (l.tags&&l.tags.length?'<div class="tags">'+l.tags.map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+'</div>':'')+'</td>' +
+      (compact?'':'<td>'+esc(userName(l.usuarioId))+'</td><td>'+esc(centroName(l.centroId))+'</td><td>'+esc(subtipoName(l.subtipoId))+'</td>') +
+      '<td class="nowrap">'+esc(formaName(l.formaId))+(l.cartaoId?'<div class="mini">'+esc(cartaoName(l.cartaoId))+'</div>':'')+'</td>' +
+      '<td class="r nowrap">'+money(l.valor)+'</td>' +
+      '<td class="nowrap"><button class="btn xs" data-edit="'+l.id+'">✎</button><button class="btn xs danger" data-del="'+l.id+'">✕</button></td>' +
+      '</tr>';
+  });
+  h += '</tbody></table></div>';
+  return h;
+}
+
+/* ---------- view: despesas ---------- */
+function fillFilters(){
+  const f = ui.filt.cur || filterDefaults();
+  ui.filt.cur = f;
+  $('#fl_user').innerHTML = opt(db.users, f.usuario, u=>u.nome, 'Todos');
+  $('#fl_centro').innerHTML = opt(db.centros, f.centro, c=>c.nome, 'Todos');
+  $('#fl_sub').innerHTML = opt(subtiposDoCentro(f.centro||''), f.subtipo, s=>s.nome, 'Todos');
+  $('#fl_forma').innerHTML = opt(db.formas, f.forma, x=>x.nome, 'Todas');
+  $('#fl_cartao').innerHTML = opt(db.cartoes, f.cartao, c=>c.nome, 'Todos');
+  $('#fl_ini').value = f.ini; $('#fl_fim').value = f.fim; $('#fl_q').value = f.q || '';
+  if ($('#fl_base')) $('#fl_base').value = f.base || 'data';
+  $('#fl_tipo').value = f.tipo || '';
+  drawDespesas();
+}
+
+function readFilters(){
+  const cur = ui.filt.cur || filterDefaults();
+  return {
+    ini: $('#fl_ini').value, fim: $('#fl_fim').value,
+    usuario: $('#fl_user').value, centro: $('#fl_centro').value, subtipo: $('#fl_sub').value,
+    forma: $('#fl_forma').value, cartao: $('#fl_cartao').value, tipo: $('#fl_tipo').value,
+    base: $('#fl_base').value, q: $('#fl_q').value.trim(), _cur: cur
+  };
+}
+
+function viewDespesas(){
+  const f = ui.filt.cur || filterDefaults();
+  ui.filt.cur = f;
+  return `
+  <div class="card">
+    <div class="seg small" id="segPreset">
+      <button data-p="mes">Este mês</button><button data-p="mespassado">Mês passado</button>
+      <button data-p="90">90 dias</button><button data-p="ano">Este ano</button>
+    </div>
+    <div class="grid2">
+      <label>De<input type="date" id="fl_ini"></label>
+      <label>Até<input type="date" id="fl_fim"></label>
+    </div>
+    <div class="grid2">
+      <label>Usuário<select id="fl_user"></select></label>
+      <label>Centro de custo<select id="fl_centro"></select></label>
+    </div>
+    <div class="grid2">
+      <label>Subtipo<select id="fl_sub"></select></label>
+      <label>Forma de pagamento<select id="fl_forma"></select></label>
+    </div>
+    <div class="grid2">
+      <label>Cartão<select id="fl_cartao"></select></label>
+      <label>Tipo<select id="fl_tipo"><option value="">Todos</option><option value="D">Despesas</option><option value="R">Receitas</option></select></label>
+    </div>
+    <div class="grid2">
+      <label>Período pela<select id="fl_base">${selectOpts([['data','Data do lançamento'],['comp','Competência (fatura)']], f.base||'data')}</select></label>
+      <label>Buscar<input type="text" id="fl_q" placeholder="descrição, tag..."></label>
+    </div>
+    <div class="row"><button class="btn primary" id="btnFiltrar">Aplicar</button><button class="btn" id="btnFiltrarLimpo">Limpar</button></div>
+  </div>
+  <div id="dvResult"></div>`;
+}
+
+function drawDespesas(){
+  const f = readFilters();
+  const list = filtrar(f);
+  const desp = list.filter(l => l.tipo !== 'R');
+  const rec = list.filter(l => l.tipo === 'R');
+  const total = sum(desp), totalR = sum(rec);
+  const porForma = groupSum(desp, l => formaName(l.formaId));
+  const porUser = groupSum(desp, l => userName(l.usuarioId));
+  const porCentro = groupSum(desp, l => centroName(l.centroId));
+
+  let formaRows = Object.keys(porForma).sort((a,b)=>porForma[b]-porForma[a]).map(k =>
+    '<tr><td>'+esc(k)+'</td><td class="r">'+money(porForma[k])+'</td><td class="r muted">'+pctStr(total?porForma[k]/total*100:0)+'</td></tr>').join('');
+
+  $('#dvResult').innerHTML = `
+  <div class="kpis">
+    <div class="kpi"><span>Despesas</span><b>${money(total)}</b><i>${desp.length} lançamentos</i></div>
+    <div class="kpi"><span>Receitas</span><b class="ok">${money(totalR)}</b><i>${rec.length}</i></div>
+    <div class="kpi"><span>Saldo do período</span><b class="${totalR-total>=0?'ok':'neg'}">${money(totalR-total)}</b><i>${fmtD(f.ini)} a ${fmtD(f.fim)}</i></div>
+    <div class="kpi"><span>Média por dia</span><b>${money(total/Math.max(1,diasNoPeriodo(f.ini,f.fim)))}</b></div>
+  </div>
+  <div class="card">
+    <div class="row between"><b>Por forma de pagamento</b><button class="btn xs" data-go="relatorios">relatórios</button></div>
+    <table class="tbl"><thead><tr><th>Forma</th><th class="r">Total</th><th class="r">%</th></tr></thead><tbody>
+      ${formaRows || '<tr><td colspan="3" class="muted">—</td></tr>'}
+      <tr class="tot"><td>Total</td><td class="r">${money(total)}</td><td class="r">100%</td></tr>
+    </tbody></table>
+  </div>
+  <div class="grid2cards">
+    <div class="card"><b>Por usuário</b>
+      <table class="tbl"><tbody>${Object.keys(porUser).length?Object.keys(porUser).sort((a,b)=>porUser[b]-porUser[a]).map(k=>'<tr><td>'+esc(k)+'</td><td class="r">'+money(porUser[k])+'</td></tr>').join(''):'<tr><td class="muted">—</td></tr>'}</tbody></table>
+    </div>
+    <div class="card"><b>Por centro de custo</b>
+      <table class="tbl"><tbody>${Object.keys(porCentro).length?Object.keys(porCentro).sort((a,b)=>porCentro[b]-porCentro[a]).map(k=>'<tr><td>'+esc(k)+'</td><td class="r">'+money(porCentro[k])+'</td></tr>').join(''):'<tr><td class="muted">—</td></tr>'}</tbody></table>
+    </div>
+  </div>
+  <div class="card" id="dvListCard">
+    <div class="row between"><b>Lançamentos</b><span class="muted mini" id="dvCount">${list.length} itens</span></div>
+    <label class="mini">Buscar nesta lista<input type="text" id="dvQ" placeholder="filtrar por descrição, tag, usuário..."></label>
+    ${tabelaLanc(list, false)}
+  </div>`;
+  setActivePreset(f.ini, f.fim);
+}
+
+function diasNoPeriodo(ini, fim){
+  const a = parseYMD(ini), b = parseYMD(fim);
+  if (!a || !b) return 1;
+  return Math.max(1, Math.round((b-a)/86400000) + 1);
+}
+function setActivePreset(ini, fim){
+  const kinds = ['mes','mespassado','ano','90'];
+  let match = '';
+  kinds.forEach(k => { const r = presetRange(k); if (r.ini === ini && r.fim === fim) match = k; });
+  $$('#segPreset button').forEach(b => b.classList.toggle('on', b.dataset.p === match));
+}
+
+/* ---------- relatórios ---------- */
+function viewRelatorios(){
+  const R = ui.rep;
+  if (!R.ini) { const d = presetRange('12m'); R.ini = d.ini; R.fim = d.fim; R.gran = 'mes'; }
+  return `
+  <div class="card">
+    <div class="seg small" id="segRepPreset">
+      <button data-p="mes">Este mês</button><button data-p="mespassado">Mês passado</button>
+      <button data-p="12m">12 meses</button><button data-p="ano">Este ano</button>
+    </div>
+    <div class="grid2">
+      <label>De<input type="date" id="rp_ini" value="${esc(R.ini)}"></label>
+      <label>Até<input type="date" id="rp_fim" value="${esc(R.fim)}"></label>
+    </div>
+    <div class="grid2">
+      <label>Agrupar por<select id="rp_gran">${selectOpts([['mes','Mês'],['trimestre','Trimestre'],['semestre','Semestre'],['ano','Ano']], R.gran)}</select></label>
+      <label>Usuário<select id="rp_user">${opt(db.users, R.usuario||'', u=>u.nome, 'Todos')}</select></label>
+    </div>
+    <div class="grid2">
+      <label>Centro de custo<select id="rp_centro">${opt(db.centros, R.centro||'', c=>c.nome, 'Todos')}</select></label>
+      <label>Tipo<select id="rp_tipo">${selectOpts([['D','Despesas'],['R','Receitas'],['','Despesas e receitas']], R.tipo||'D')}</select></label>
+    </div>
+    <label>Período pela<select id="rp_base">${selectOpts([['data','Data do lançamento'],['comp','Competência (fatura do cartão)']], R.base||'data')}</select></label>
+    <div class="row"><button class="btn primary" id="btnGerar">Gerar relatório</button><button class="btn" id="btnPdfRel">PDF</button><button class="btn" id="btnCsvRel">CSV</button></div>
+  </div>
+  <div id="rpOut"></div>`;
+}
+
+function readRep(){
+  ui.rep = {
+    ini: $('#rp_ini').value, fim: $('#rp_fim').value, gran: $('#rp_gran').value,
+    usuario: $('#rp_user').value, centro: $('#rp_centro').value, tipo: $('#rp_tipo').value,
+    base: $('#rp_base').value
+  };
+  return ui.rep;
+}
+
+function periodKey(iso, gran){
+  const p = String(iso).split('-').map(Number), y = p[0], m = p[1];
+  if (gran === 'ano') return String(y);
+  if (gran === 'semestre') return y+'-H'+(m<=6?'1':'2');
+  if (gran === 'trimestre') return y+'-T'+Math.ceil(m/3);
+  return y+'-'+pad2(m);
+}
+function periodLabel(k){
+  k = String(k);
+  if (k.length === 4) return k;
+  let m = /^(\d{4})-T(\d)$/.exec(k); if (m) return m[2]+'º tri/'+m[1].slice(2);
+  m = /^(\d{4})-H(\d)$/.exec(k); if (m) return m[2]+'º sem/'+m[1].slice(2);
+  const p = k.split('-').map(Number);
+  if (p.length < 2) return k;
+  return MESES_C[p[1]-1]+'/'+String(p[0]).slice(2);
+}
+function periodSort(a,b){ return String(a).localeCompare(String(b)); }
+
+function drawReports(){
+  const R = ui.rep;
+  const f = { ini: R.ini, fim: R.fim, usuario: R.usuario||'', centro: R.centro||'', tipo: R.tipo===''?'':R.tipo, base: R.base||'data' };
+  const list = filtrar(f);
+  const desp = list.filter(l => l.tipo !== 'R');
+  const total = sum(desp);
+  const out = $('#rpOut');
+  if (!out) return;
+
+  /* agrupado por período e forma */
+  const pRef = l => (R.base === 'comp' ? (l.competencia || l.data) : l.data);
+  const periodos = Array.from(new Set(list.map(l => periodKey(pRef(l), R.gran)))).sort(periodSort);
+  const formas = db.formas.slice();
+  const mat = {};
+  periodos.forEach(p => { mat[p] = { total: 0, formas: {}, users: {}, centros: {} }; });
+
+  const recList = list.filter(l => l.tipo === 'R');
+  list.forEach(l => {
+    const p = periodKey(pRef(l), R.gran);
+    if (!mat[p]) mat[p] = { total: 0, formas: {}, users: {}, centros: {} };
+    if (l.tipo === 'R') return;
+    mat[p].total += l.valor;
+    const fn = formaName(l.formaId);
+    mat[p].formas[fn] = (mat[p].formas[fn]||0) + l.valor;
+    const un = userName(l.usuarioId);
+    mat[p].users[un] = (mat[p].users[un]||0) + l.valor;
+    const cn = centroName(l.centroId);
+    mat[p].centros[cn] = (mat[p].centros[cn]||0) + l.valor;
+  });
+  const usadas = db.formas.map(f=>f.nome).filter(n => list.some(l => l.tipo!=='R' && formaName(l.formaId)===n));
+
+  /* resumo por subtipo x forma (a regra do supermercado) */
+  const subForma = {};
+  desp.filter(l => l.subtipoId).forEach(l => {
+    const sn = subtipoName(l.subtipoId), fn = formaName(l.formaId);
+    subForma[sn] = subForma[sn] || { total: 0, formas: {} };
+    subForma[sn].total += l.valor;
+    subForma[sn].formas[fn] = (subForma[sn].formas[fn]||0) + l.valor;
+  });
+
+  let maxV = 0;
+  periodos.forEach(p => { maxV = Math.max(maxV, mat[p] ? mat[p].total : 0); });
+
+  /* curva */
+  const W = 720, H = 240, PL = 64, PB = 34, PT = 14, PR = 12;
+  const n = Math.max(1, periodos.length);
+  const step = (W-PL-PR) / Math.max(1, n > 1 ? n-1 : 1);
+  const y = v => PT + (H-PT-PB) * (1 - (maxV ? v/maxV : 0));
+  let pts = [];
+  periodos.forEach((p, i) => {
+    const x = n > 1 ? PL + i*step : PL + (W-PL-PR)/2;
+    pts.push({ x: x, y: y(mat[p] ? mat[p].total : 0), v: mat[p]?mat[p].total:0, p: p });
+  });
+  const path = pts.map((pt,i) => (i?'L':'M') + pt.x.toFixed(1) + ' ' + pt.y.toFixed(1)).join(' ');
+  const area = pts.length ? path + ' L' + pts[pts.length-1].x.toFixed(1)+' '+(H-PB)+' L'+pts[0].x.toFixed(1)+' '+(H-PB)+' Z' : '';
+  const gridLines = [0,0.25,0.5,0.75,1].map(g => {
+    const yy = PT + (H-PT-PB)*g;
+    return '<line x1="'+PL+'" y1="'+yy+'" x2="'+(W-PR)+'" y2="'+yy+'" class="gl"/>' +
+      '<text x="'+(PL-8)+'" y="'+(yy+4)+'" class="al" text-anchor="end">'+moneyShort(maxV*(1-g))+'</text>';
+  }).join('');
+  const dots = pts.map(pt => '<circle cx="'+pt.x.toFixed(1)+'" cy="'+pt.y.toFixed(1)+'" r="3.5" class="cd"><title>'+esc(periodLabel(pt.p))+': '+money(pt.v)+'</title></circle>').join('');
+  const xlabels = pts.map((pt,i) => (periodos.length > 12 && i%2) ? '' :
+    '<text x="'+pt.x.toFixed(1)+'" y="'+(H-PB+18)+'" class="al" text-anchor="middle">'+esc(periodLabel(pt.p))+'</text>').join('');
+
+  /* variação */
+  let varRows = '';
+  for (let i = 1; i < periodos.length; i++) {
+    const a = mat[periodos[i-1]].total, b = mat[periodos[i]].total;
+    const d = b - a, p = a ? (d/a*100) : 0;
+    varRows += '<tr><td>'+esc(periodLabel(periodos[i]))+'</td><td class="r">'+money(b)+'</td><td class="r '+(d>0?'neg':d<0?'ok':'')+'">'+(d>0?'+':'')+money(d)+'</td><td class="r muted">'+pctStr(p)+'</td></tr>';
+  }
+
+  let matHead = '<th>Período</th>' + usadas.map(n=>'<th class="r">'+esc(n)+'</th>').join('') + '<th class="r">Total</th>';
+  let matBody = periodos.map(p => {
+    const row = mat[p];
+    return '<tr><td class="nowrap">'+esc(periodLabel(p))+'</td>' + usadas.map(fn => '<td class="r">'+(row.formas[fn]?money(row.formas[fn]):'—')+'</td>').join('') + '<td class="r"><b>'+money(row.total)+'</b></td></tr>';
+  }).join('');
+  const sumF = {};
+  usadas.forEach(fn => { sumF[fn] = 0; periodos.forEach(p => { sumF[fn] += (mat[p].formas[fn]||0); }); });
+
+  const subRows = Object.keys(subForma).sort((a,b)=>subForma[b].total-subForma[a].total).map(sn => {
+    const o = subForma[sn];
+    const det = Object.keys(o.formas).sort((a,b)=>o.formas[b]-o.formas[a])
+      .map(fn => '<span class="chip">'+esc(fn)+': <b>'+money(o.formas[fn])+'</b></span>').join('');
+    return '<tr><td><b>'+esc(sn)+'</b><div class="chips">'+det+'</div></td><td class="r"><b>'+money(o.total)+'</b></td></tr>';
+  }).join('');
+
+  const media = periodos.length ? total/periodos.length : 0;
+  const userRows = Object.keys(groupSum(desp, l=>userName(l.usuarioId))).length
+    ? Object.keys(groupSum(desp, l=>userName(l.usuarioId))).sort((a,b)=>groupSum(desp,l=>userName(l.usuarioId))[b]-groupSum(desp,l=>userName(l.usuarioId))[a])
+      .map(k => { const v = groupSum(desp,l=>userName(l.usuarioId))[k]; return '<tr><td>'+esc(k)+'</td><td class="r">'+money(v)+'</td><td class="r muted">'+pctStr(total?v/total*100:0)+'</td></tr>'; }).join('')
+    : '<tr><td class="muted">—</td><td></td><td></td></tr>';
+
+  out.innerHTML = `
+  <div class="kpis">
+    <div class="kpi"><span>Total de despesas</span><b>${money(total)}</b><i>${fmtD(R.ini)} a ${fmtD(R.fim)}</i></div>
+    <div class="kpi"><span>Média por ${R.gran==='mes'?'mês':R.gran}</span><b>${money(media)}</b></div>
+    <div class="kpi"><span>Períodos</span><b>${periodos.length}</b></div>
+    <div class="kpi"><span>Receitas</span><b class="ok">${money(sum(recList))}</b></div>
+  </div>
+
+  <div class="card">
+    <b>Curva de evolução</b>
+    <div class="hint">Despesas por ${R.gran==='mes'?'mês':R.gran} no período selecionado.</div>
+    <div class="chart"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="curve">
+      ${gridLines}
+      ${area?'<path d="'+area+'" class="ar"/>':''}
+      <path d="${path}" class="ln"/>
+      ${dots}${xlabels}
+    </svg></div>
+  </div>
+
+  <div class="card">
+    <b>Comparativo por período e forma de pagamento</b>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr>${matHead}</tr></thead><tbody>
+      ${matBody || '<tr><td class="muted">Sem dados no período.</td></tr>'}
+      ${periodos.length?'<tr class="tot"><td>Total</td>'+usadas.map(fn=>'<td class="r">'+money(sumF[fn])+'</td>').join('')+'<td class="r">'+money(total)+'</td></tr>':''}
+    </tbody></table></div>
+  </div>
+
+  <div class="card">
+    <b>Evolução mês a mês — variação</b>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Período</th><th class="r">Total</th><th class="r">Variação</th><th class="r">%</th></tr></thead>
+    <tbody>${varRows || '<tr><td class="muted">Precisa de ao menos dois períodos.</td></tr>'}</tbody></table></div>
+  </div>
+
+  <div class="card">
+    <b>Totais por subtipo e forma de pagamento</b>
+    <div class="hint">Cada subtipo mostra quanto foi pago em cada forma (ex.: Supermercado em PIX, Dinheiro, Crédito).</div>
+    <table class="tbl"><thead><tr><th>Subtipo</th><th class="r">Total</th></tr></thead><tbody>
+      ${subRows || '<tr><td class="muted">Sem subtipos no período.</td></tr>'}
+    </tbody></table>
+  </div>
+
+  <div class="card">
+    <b>Por usuário</b>
+    <table class="tbl"><thead><tr><th>Usuário</th><th class="r">Total</th><th class="r">%</th></tr></thead><tbody>${userRows}</tbody></table>
+  </div>
+
+  <div class="card">
+    <b>Detalhamento — despesas lançadas no período</b>
+    ${tabelaLanc(list.filter(l=>l.tipo!=='R'), false)}
+  </div>`;
+  setActivePresetRep(R.ini, R.fim);
+}
+function setActivePresetRep(ini, fim){
+  const kinds = ['mes','mespassado','12m','ano'];
+  let match = '';
+  kinds.forEach(k => { const r = presetRange(k); if (r.ini === ini && r.fim === fim) match = k; });
+  $$('#segRepPreset button').forEach(b => b.classList.toggle('on', b.dataset.p === match));
+}
+
+/* ---------- faturas ---------- */
+function viewFaturas(){
+  if (!ui.fat.mes) ui.fat.mes = mkOf(todayISO());
+  const mes = ui.fat.mes;
+  const opts = [];
+  for (let i = -18; i <= 6; i++) { const m = addMonths(mkOf(todayISO()), i); opts.push([m, mlabFull(m)]); }
+  return `
+  <div class="card">
+    <div class="grid2">
+      <label>Competência (mês da fatura)<select id="fa_mes">${selectOpts(opts, mes)}</select></label>
+      <label>Cartão<select id="fa_card">${opt(db.cartoes, ui.fat.card||'', c=>c.nome, 'Todos')}</select></label>
+    </div>
+    <div class="hint">A compra no crédito entra na fatura pela <b>competência</b>. Parcelamentos aparecem um mês por parcela.</div>
+  </div>
+  <div id="faOut"></div>`;
+}
+
+function drawFaturas(){
+  const mes = ui.fat.mes || mkOf(todayISO());
+  const cardFiltro = ui.fat.card || '';
+  const out = $('#faOut');
+  if (!out) return;
+  if (!db.cartoes.length) {
+    out.innerHTML = '<div class="card empty">Nenhum cartão cadastrado.<br><button class="btn" data-go="cadastros">Cadastrar cartão</button></div>';
+    return;
+  }
+  const cards = db.cartoes.filter(c => !cardFiltro || c.id === cardFiltro);
+  let h = '', totalGeral = 0, totalAberto = 0;
+  cards.forEach(c => {
+    const ls = db.lancamentos.filter(l => l.cartaoId === c.id && l.tipo !== 'R' && (l.competencia || mkOf(l.data)) === mes)
+      .sort((a,b)=>(a.data||'').localeCompare(b.data||''));
+    const total = sum(ls);
+    totalGeral += total;
+    const pago = !!db.faturasPago[c.id+'|'+mes];
+    if (!pago) totalAberto += total;
+    const porUser = groupSum(ls, l => userName(l.usuarioId));
+    h += `<div class="card fat ${pago?'pago':''}">
+      <div class="row between">
+        <div><b>${esc(c.nome)}</b><div class="mini muted">${esc(c.bandeira||'')} ${c.vencimento?('· vence dia '+c.vencimento):''} ${c.fechamento?('· fecha dia '+c.fechamento):''}</div></div>
+        <div class="r"><div class="big">${money(total)}</div><div class="mini ${pago?'ok':'warn'}">${pago?'fatura paga':'em aberto'}</div></div>
+      </div>
+      <div class="chips">${Object.keys(porUser).map(k=>'<span class="chip">'+esc(k)+': <b>'+money(porUser[k])+'</b></span>').join('')}</div>
+      ${tabelaLanc(ls, true)}
+      <div class="row">
+        <button class="btn xs" data-pago="${c.id}">${pago?'Marcar em aberto':'Marcar como paga'}</button>
+        <button class="btn xs" data-novacompra="${c.id}">Nova compra neste cartão</button>
+      </div>
+    </div>`;
+  });
+  out.innerHTML = '<div class="kpis"><div class="kpi"><span>Total das faturas</span><b>'+money(totalGeral)+'</b><i>'+esc(mlabFull(mes))+'</i></div>'+
+    '<div class="kpi"><span>Em aberto</span><b class="neg">'+money(totalAberto)+'</b></div>'+
+    '<div class="kpi"><span>Pago</span><b class="ok">'+money(totalGeral-totalAberto)+'</b></div></div>' + h;
+}
+
+/* ---------- cadastros ---------- */
+function viewCadastros(){
+  const sec = ui.cad || 'centros';
+  const nav = [['centros','Centros de custo'],['subtipos','Subtipos'],['formas','Formas de pagamento'],['cartoes','Cartões'],['usuarios','Usuários']];
+  let body = '';
+  if (sec === 'centros') {
+    body = `<div class="card"><b>Novo centro de custo</b>
+      <div class="grid2"><label>Nome<input id="c_nome" placeholder="Ex.: Cartão 1"></label><label>Tipo<select id="c_tipo">${selectOpts([['cartao','Cartão'],['conta','Conta / banco'],['dinheiro','Dinheiro em espécie'],['outro','Outro']],'cartao')}</select></label></div>
+      <button class="btn primary" id="addCentro">Adicionar</button></div>
+      <div class="card">${listaCadastro('centros')}</div>`;
+  } else if (sec === 'subtipos') {
+    const centrosChecks = db.centros.map(c => `<label class="chk"><input type="checkbox" class="s_cent" value="${c.id}"> ${esc(c.nome)}</label>`).join('');
+    body = `<div class="card"><b>Novo subtipo</b>
+      <label>Nome<input id="s_nome" placeholder="Ex.: Supermercado"></label>
+      <div class="hint">Em quais centros de custo este subtipo aparece? Sem marcar nenhum = aparece em todos.</div>
+      <div class="chklist">${centrosChecks || '<span class="muted">Cadastre centros de custo primeiro.</span>'}</div>
+      <button class="btn primary" id="addSubtipo">Adicionar</button></div>
+      <div class="card">${listaCadastro('subtipos')}</div>`;
+  } else if (sec === 'formas') {
+    body = `<div class="card"><b>Nova forma de pagamento</b>
+      <div class="grid2"><label>Nome<input id="fo_nome" placeholder="Ex.: Vale alimentação"></label>
+      <label>Tipo<select id="fo_cred"><option value="0">Débito / à vista</option><option value="1">Cartão de crédito</option></select></label></div>
+      <button class="btn primary" id="addForma">Adicionar</button></div>
+      <div class="card">${listaCadastro('formas')}</div>`;
+  } else if (sec === 'cartoes') {
+    body = `<div class="card"><b>Novo cartão</b>
+      <div class="grid2"><label>Nome<input id="cc_nome" placeholder="Ex.: Cartão 1"></label><label>Bandeira<input id="cc_band" placeholder="Visa, Master..."></label></div>
+      <div class="grid2"><label>Dia de fechamento<input type="number" min="1" max="31" id="cc_fech" placeholder="ex.: 5"></label><label>Dia de vencimento<input type="number" min="1" max="31" id="cc_venc" placeholder="ex.: 15"></label></div>
+      <div class="grid2"><label>Limite (R$)<input type="text" inputmode="decimal" id="cc_lim" placeholder="0,00"></label><label>Centro de custo vinculado<select id="cc_centro">${opt(db.centros,'',c=>c.nome,'—')}</select></label></div>
+      <button class="btn primary" id="addCartao">Adicionar</button></div>
+      <div class="card">${listaCadastro('cartoes')}</div>`;
+  } else {
+    body = `<div class="card"><b>Novo usuário</b>
+      <div class="grid2"><label>Nome<input id="u_nome" placeholder="Nome da pessoa"></label><label>Cor<input type="color" id="u_cor" value="#1b9c85"></label></div>
+      <button class="btn primary" id="addUser">Adicionar</button></div>
+      <div class="card">${listaCadastro('usuarios')}</div>`;
+  }
+  return `<div class="card"><div class="seg small" id="segCad">
+    ${nav.map(x=>'<button data-cad="'+x[0]+'" class="'+(x[0]===sec?'on':'')+'">'+esc(x[1])+'</button>').join('')}
+  </div></div>` + body;
+}
+
+function listaCadastro(kind){
+  const arr = kind === 'usuarios' ? db.users : db[kind];
+  if (!arr.length) return '<div class="empty">Nada cadastrado ainda.</div>';
+  let h = '<table class="tbl"><tbody>';
+  arr.forEach(x => {
+    let extra = '';
+    if (kind === 'subtipos') {
+      const cs = (x.centros||[]).map(id=>centroName(id)).join(', ');
+      extra = '<div class="mini muted">'+(cs||'todos os centros')+'</div>';
+    }
+    if (kind === 'formas') extra = '<div class="mini muted">'+(x.credito?'crédito':'à vista / débito')+'</div>';
+    if (kind === 'cartoes') extra = '<div class="mini muted">'+(x.bandeira||'')+(x.limite?(' · limite '+money(x.limite)):'')+'</div>';
+    if (kind === 'usuarios') {
+      const n = db.lancamentos.filter(l=>l.usuarioId===x.id).length;
+      extra = '<div class="mini muted">'+n+' lançamentos</div>';
+    }
+    h += '<tr><td><b>'+esc(x.nome)+'</b>'+extra+'</td><td class="r nowrap">'+
+      '<button class="btn xs" data-renomear="'+kind+':'+x.id+'">✎</button>'+
+      '<button class="btn xs danger" data-remover="'+kind+':'+x.id+'">✕</button></td></tr>';
+  });
+  return h + '</tbody></table>';
+}
+
+/* ---------- ajustes ---------- */
+function viewAjustes(){
+  const p = provider();
+  const ok = syncReady();
+  return `
+  <div class="card">
+    <b>Sincronização entre aparelhos</b>
+    <div class="hint">${p==='supabase'
+      ? 'Conectado ao Supabase: o que você lança aqui aparece nos outros aparelhos.'
+      : p==='apps'
+        ? 'Conectado ao Google Apps Script: o que você lança aqui aparece nos outros aparelhos.'
+        : 'Este aparelho guarda a base local. Escolha abaixo onde guardar a base comum da família.'}</div>
+    <div class="seg small" id="segProv">
+      <button data-prov="local" class="${p==='local'?'on':''}">Só neste aparelho</button>
+      <button data-prov="supabase" class="${p==='supabase'?'on':''}">Supabase</button>
+      <button data-prov="apps" class="${p==='apps'?'on':''}">Google Drive</button>
+    </div>
+    ${p==='supabase' || p==='local' ? `
+    <div class="grid2">
+      <label>Endereço do projeto<input id="sb_url" placeholder="https://xxxx.supabase.co" value="${esc(cfg.sbUrl||'')}"></label>
+      <label>Chave anon (public)<input id="sb_key" placeholder="eyJhbGciOi..." value="${esc(cfg.sbKey||'')}"></label>
+    </div>
+    <label>Token da família<input id="sy_tok" value="${esc(cfg.token||'')}" placeholder="a mesma senha em todos os aparelhos"></label>
+    <div class="row">
+      <button class="btn primary" id="sb_save">Salvar e testar</button>
+      <button class="btn" id="sy_pull">Baixar da nuvem</button>
+      <button class="btn" id="sy_push">Enviar tudo</button>
+      <button class="btn" id="sy_help">Como configurar</button>
+    </div>` : `
+    <label>Endereço do Apps Script<input id="sy_url" placeholder="https://script.google.com/macros/s/.../exec" value="${esc(cfg.cloudUrl||'')}"></label>
+    <label>Token compartilhado<input id="sy_tok" value="${esc(cfg.token||'')}" placeholder="a mesma senha em todos os aparelhos"></label>
+    <div class="row">
+      <button class="btn primary" id="sy_save">Salvar e testar</button>
+      <button class="btn" id="sy_pull">Baixar da nuvem</button>
+      <button class="btn" id="sy_push">Enviar tudo</button>
+      <button class="btn" id="sy_help">Como configurar</button>
+    </div>`}
+    <div class="hint" id="sy_status">${ok ? 'Conectado. ' : ''}${cfg.lastSync?('Última sincronização: '+new Date(cfg.lastSync).toLocaleString('pt-BR')):'Nunca sincronizado.'}</div>
+    <div id="sy_helpBox" style="display:none">
+      ${p==='supabase' ? `<ol class="help">
+        <li>No seu projeto Supabase, abra <b>SQL Editor</b> e rode o arquivo <b>supabase.sql</b> (está na pasta do app).</li>
+        <li>No fim do arquivo, troque a senha do <b>TOKEN</b> e rode esse trecho. É a mesma senha do campo acima.</li>
+        <li>Em <b>Project Settings → API</b>, copie <b>Project URL</b> e a chave <b>anon public</b>.</li>
+        <li>Preencha os dois campos aqui e toque em <b>Salvar e testar</b>, em cada aparelho.</li>
+      </ol>
+      <div class="hint">A base fica numa tabela do seu projeto, protegida pelo token. A chave anon é pública por natureza: quem lê e grava é a função <b>cdp_sync</b>, que só aceita o token certo.</div>`
+      : `<ol class="help">
+        <li>Abra <b>script.google.com</b> e crie um projeto novo.</li>
+        <li>Apague o conteúdo e cole o arquivo <b>apps-script.gs</b>.</li>
+        <li>Em Configurações do projeto → Propriedades do script, crie <b>TOKEN</b> com uma senha longa.</li>
+        <li>Implantar → Nova implantação → App da Web. Executar como <b>eu</b>; acesso: <b>qualquer pessoa</b>.</li>
+        <li>Copie o endereço terminado em <b>/exec</b> e cole no campo acima.</li>
+      </ol>
+      <div class="hint">A base fica num arquivo <b>cdp.json</b> na pasta “CDP” do seu Google Drive.</div>`}
+    </div>
+  </div>
+  <div class="card">
+    <b>Backup e restauração</b>
+    <div class="hint">O arquivo .json tem tudo: usuários, centros de custo, subtipos, lançamentos e faturas.</div>
+    <div class="row">
+      <button class="btn" id="bk_json">Baixar backup (.json)</button>
+      <button class="btn" id="bk_csv">Baixar lançamentos (.csv)</button>
+      <label class="btn file">Restaurar backup<input type="file" id="bk_file" accept=".json,application/json" hidden></label>
+    </div>
+  </div>
+  <div class="card">
+    <b>Aplicativo</b>
+    <div class="hint">No Android: abra no Chrome → menu → <b>Adicionar à tela inicial</b>. No iPhone/Mac: Safari → Compartilhar → <b>Adicionar à Tela de Início</b>. No Windows/Mac (Chrome/Edge): ícone de instalação na barra de endereço.</div>
+    <div class="row"><span class="mini muted">Versão ${APP_VERSION} · base com ${db.lancamentos.length} lançamentos</span></div>
+  </div>
+  <div class="card">
+    <b>Zona de risco</b>
+    <div class="row"><button class="btn danger" id="wipe">Apagar todos os dados deste aparelho</button></div>
+  </div>`;
+}
+
+/* ---------- toast / modal ---------- */
+let toastT = null;
+function toast(msg, kind){
+  let el = $('#toast');
+  if (!el) { el = document.createElement('div'); el.id = 'toast'; document.body.appendChild(el); }
+  el.className = 'toast show ' + (kind||'');
+  el.textContent = msg;
+  clearTimeout(toastT);
+  toastT = setTimeout(()=>{ el.className = 'toast ' + (kind||''); }, 2600);
+}
+function confirmar(msg){
+  return window.confirm(msg);
+}
+
+/* ---------- onboarding ---------- */
+function precisaSetup(){ return db.users.length === 0; }
+
+function criarEstrutura(nome){
+  const u = { id: uid('u'), nome: nome, cor: '#1b9c85' };
+  db.users.push(u);
+  db.config.currentUser = u.id;
+  const cConta = { id: uid('c'), nome: 'Conta Corrente', tipo: 'conta' };
+  const cDin = { id: uid('c'), nome: 'Dinheiro', tipo: 'dinheiro' };
+  const cCart = { id: uid('c'), nome: 'Cartão 1', tipo: 'cartao' };
+  db.centros.push(cConta, cDin, cCart);
+  const cartao = { id: uid('k'), nome: 'Cartão 1', bandeira: '', fechamento: '', vencimento: '', limite: 0, centroId: cCart.id };
+  db.cartoes.push(cartao);
+  const nomes = ['Supermercado','Moradia','Transporte','Saúde','Educação','Lazer','Restaurantes','Vestuário','Outros'];
+  nomes.forEach(n => db.subtipos.push({ id: uid('s'), nome: n, centros: [] }));
+  saveLocal();
+}
+
+/* ---------- dados de exemplo ---------- */
+function carregarExemplo(){
+  if (!db.users.length) criarEstrutura('Família');
+  const u1 = db.users[0].id;
+  let u2 = db.users[1] ? db.users[1].id : null;
+  if (!u2) { const u = { id: uid('u'), nome: 'Outro membro', cor: '#e07a5f' }; db.users.push(u); u2 = u.id; }
+  const cCart = db.centros.filter(c=>c.tipo==='cartao')[0] || db.centros[0];
+  const cConta = db.centros.filter(c=>c.tipo==='conta')[0] || db.centros[0];
+  const cDin = db.centros.filter(c=>c.tipo==='dinheiro')[0] || db.centros[0];
+  const card = db.cartoes[0];
+  const sub = n => (db.subtipos.filter(s=>s.nome===n)[0]||{id:''}).id;
+  const hoje = new Date();
+  const modelos = [
+    ['Supermercado','Compra do mês no mercado', 620, 'f_pix', null, cConta, 0],
+    ['Supermercado','Feira e hortifruti', 145.9, 'f_din', null, cDin, 0],
+    ['Supermercado','Supermercado do bairro', 289.45, 'f_cc', card, cCart, 1],
+    ['Supermercado','Padaria e frios', 62.3, 'f_pix', null, cConta, 0],
+    ['Moradia','Aluguel', 1900, 'f_trans', null, cConta, 0],
+    ['Moradia','Energia elétrica', 218.7, 'f_bole', null, cConta, 0],
+    ['Transporte','Combustível', 320, 'f_deb', null, cConta, 0],
+    ['Saúde','Farmácia', 87.5, 'f_pix', null, cConta, 0],
+    ['Lazer','Streaming', 55.9, 'f_cc', card, cCart, 0],
+    ['Restaurantes','Jantar em família', 168.4, 'f_cc', card, cCart, 0],
+    ['Educação','Curso online', 129, 'f_cc', card, cCart, 0]
+  ];
+  const meses = [2, 1, 0];
+  meses.forEach((off, mi) => {
+    modelos.forEach((m, i) => {
+      if ((i + mi) % 7 === 3) return;
+      const d = new Date(hoje.getFullYear(), hoje.getMonth()-off, Math.min(2 + i*2, 27));
+      const forma = m[3];
+      const credito = forma === 'f_cc';
+      const valor = Math.round((m[2] * (1 + off*0.03 + (i%3)*0.02)) * 100) / 100;
+      db.lancamentos.push({
+        id: uid('l'), tipo: 'D', data: ymd(d), valor: valor, descricao: m[1],
+        usuarioId: (i % 2 ? u2 : u1), centroId: m[5].id, subtipoId: sub(m[0]),
+        formaId: forma, cartaoId: credito ? m[4].id : '', competencia: (credito ? mkOf(ymd(d)) : mkOf(ymd(d))),
+        parcela: '', tags: ['exemplo'], obs: '', sample: true, criadoEm: new Date().toISOString()
+      });
+    });
+  });
+  saveLocal(); toast('Dados de exemplo carregados.');
+  go('relatorios');
+}
+function removerExemplo(){
+  db.lancamentos = db.lancamentos.filter(l => !l.sample);
+  saveLocal(); toast('Dados de exemplo removidos.'); render();
+}
+
+/* ---------- exportações ---------- */
+function baixar(nome, texto, tipo){
+  const blob = new Blob([texto], { type: tipo || 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = nome;
+  document.body.appendChild(a); a.click();
+  setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+}
+function csvCell(v){
+  const s = String(v == null ? '' : v);
+  return /[";\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
+}
+function lancamentosCSV(list){
+  const head = ['Data','Competência','Tipo','Descrição','Usuário','Centro de custo','Subtipo','Forma de pagamento','Cartão','Parcela','Valor','Tags','Observação'];
+  const rows = list.map(l => [fmtD(l.data), l.competencia||mkOf(l.data), l.tipo==='R'?'Receita':'Despesa', l.descricao,
+    userName(l.usuarioId), centroName(l.centroId), subtipoName(l.subtipoId), formaName(l.formaId),
+    l.cartaoId?cartaoName(l.cartaoId):'', l.parcela||'', String(l.valor).replace('.',','), (l.tags||[]).join(' '), l.obs||''].map(csvCell).join(';'));
+  return '\ufeff' + head.map(csvCell).join(';') + '\n' + rows.join('\n');
+}
+
+/* ---------- nuvem ----------
+   Dois provedores, mesma lógica: envia o que mudou, recebe a base já mesclada
+   (o mais recente vence, por updatedAt) e guarda "tombstones" das exclusões.
+   - Supabase: POST /rest/v1/rpc/cdp_sync (CORS liberado, chave anon é pública;
+     quem protege a base é o token da família, conferido dentro do banco).
+   - Google Apps Script: JSONP em GET (sem CORS).                        */
+
+function provider(){ return cfg.provider || (cfg.sbUrl ? 'supabase' : cfg.cloudUrl ? 'apps' : 'local'); }
+
+function syncReady(){
+  const p = provider();
+  if (p === 'supabase') return !!(cfg.sbUrl && cfg.sbKey && cfg.token);
+  if (p === 'apps') return !!(cfg.cloudUrl && cfg.token);
+  return false;
+}
+function mark(x){ x.updatedAt = new Date().toISOString(); return x; }
+
+let jsonpSeq = 0;
+function jsonp(params){
+  return new Promise((resolve, reject) => {
+    const cb = '__cdpCb' + (++jsonpSeq) + '_' + Date.now().toString(36);
+    const s = document.createElement('script');
+    let done = false;
+    const limpar = () => { try { delete window[cb]; } catch (e) { window[cb] = undefined; } if (s.parentNode) s.parentNode.removeChild(s); };
+    const timer = setTimeout(() => { if (done) return; done = true; limpar(); reject(new Error('o servidor não respondeu')); }, 25000);
+    window[cb] = data => { if (done) return; done = true; clearTimeout(timer); limpar(); resolve(data); };
+    s.onerror = () => { if (done) return; done = true; clearTimeout(timer); limpar(); reject(new Error('não consegui conectar')); };
+    const qs = Object.keys(params).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(params[k])).join('&');
+    s.src = cfg.cloudUrl + (cfg.cloudUrl.indexOf('?') >= 0 ? '&' : '?') + qs + '&callback=' + cb + '&t=' + Date.now().toString(36);
+    document.body.appendChild(s);
+  });
+}
+
+function b64enc(str){
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  bytes.forEach(b => { bin += String.fromCharCode(b); });
+  return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+
+const COLS = ['users','centros','subtipos','formas','cartoes','lancamentos'];
+
+function deltaDesde(since){
+  const out = { deleted: [], faturasPago: {} };
+  COLS.forEach(k => { out[k] = db[k].filter(x => !since || !x.updatedAt || x.updatedAt > since); });
+  Object.keys(db.faturasPago || {}).forEach(k => {
+    const v = db.faturasPago[k];
+    if (v && (!since || (v.ts || '') > since)) out.faturasPago[k] = v;
+  });
+  out.deleted = (db.deleted || []).filter(d => !since || (d.ts || '') > since);
+  return out;
+}
+
+function aplicarDelta(base, delta, preferBase){
+  COLS.forEach(k => {
+    const map = {};
+    (base[k] || []).forEach(x => { map[x.id] = x; });
+    (delta[k] || []).forEach(x => {
+      const ex = map[x.id];
+      if (!ex) { map[x.id] = x; return; }
+      const a = (ex.updatedAt || ex.criadoEm || ''), b = (x.updatedAt || x.criadoEm || '');
+      if (preferBase ? (a >= b) : (b > a)) map[x.id] = x;
+    });
+    base[k] = Object.keys(map).map(id => map[id]);
+  });
+  base.faturasPago = base.faturasPago || {};
+  Object.keys(delta.faturasPago || {}).forEach(k => {
+    const inc = delta.faturasPago[k], cur = base.faturasPago[k];
+    if (!cur || (inc.ts || '') > (cur.ts || '')) base.faturasPago[k] = inc;
+  });
+  base.deleted = base.deleted || [];
+  (delta.deleted || []).forEach(d => {
+    COLS.forEach(k => { base[k] = base[k].filter(x => x.id !== d.id); });
+    delete base.faturasPago[d.id];
+    if (!base.deleted.some(x => x.id === d.id)) base.deleted.push(d);
+  });
+  if (base.deleted.length > 800) base.deleted = base.deleted.slice(-800);
+  return base;
+}
+
+/* ---------- Supabase ---------- */
+async function sbRpc(delta){
+  const base = String(cfg.sbUrl || '').replace(/\/+$/, '');
+  const url = (base.indexOf('/rest/v1') >= 0 ? base : base + '/rest/v1') + '/rpc/cdp_sync';
+  let r;
+  try {
+    r = await fetch(url, {
+      method: 'POST',
+      headers: { 'apikey': cfg.sbKey, 'Authorization': 'Bearer ' + cfg.sbKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_token: cfg.token, p_delta: delta || {} })
+    });
+  } catch (e) { throw new Error('sem conexão com o Supabase'); }
+  if (r.status === 404) throw new Error('função cdp_sync não encontrada — rode o supabase.sql no projeto');
+  if (r.status === 401 || r.status === 403) throw new Error('chave anon recusada pelo projeto');
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const j = await r.json();
+  if (!j || j.ok === false) throw new Error((j && j.error) || 'resposta inválida');
+  return j.data || {};
+}
+
+function sbTeste(){
+  return sbRpc({}).then(data => ({ ok: true, data: data })).catch(e => ({ ok: false, error: e.message }));
+}
+
+/* ---------- Google Apps Script ---------- */
+function appsTeste(){
+  return jsonp({ token: cfg.token, action: 'ping' })
+    .then(j => (j && j.ok) ? { ok: true } : { ok: false, error: (j && j.error) || 'sem permissão' })
+    .catch(e => ({ ok: false, error: e.message }));
+}
+
+/* ---------- envio / recebimento ---------- */
+function juntarComLocal(remoto){
+  if (!remoto || (!remoto.users && !remoto.lancamentos)) return db;
+  const local = { users: db.users, centros: db.centros, subtipos: db.subtipos,
+    formas: db.formas, cartoes: db.cartoes, lancamentos: db.lancamentos,
+    faturasPago: db.faturasPago || {}, deleted: db.deleted || [] };
+  const base = migrate(remoto);
+  aplicarDelta(base, local, false);
+  base.config = base.config || {};
+  base.config.currentUser = (local.users.some(u => u.id === (db.config || {}).currentUser) ? db.config.currentUser : base.config.currentUser) || '';
+  return base;
+}
+
+async function pushCloud(silent){
+  if (!syncReady()) { if (!silent) toast('Configure a sincronização em Ajustes.','err'); return false; }
+  try {
+    const delta = deltaDesde('');
+    let remoto;
+    if (provider() === 'supabase') remoto = await sbRpc(delta);
+    else {
+      const j = await jsonp({ token: cfg.token, action: 'save', payload: b64enc(JSON.stringify(delta)) });
+      if (!j || j.ok === false) throw new Error((j && j.error) || 'falha ao salvar');
+      remoto = j.data || null;
+    }
+    if (remoto) { db = juntarComLocal(remoto); saveLocal(); }
+    cfg.lastSync = new Date().toISOString(); cfg.lastPush = cfg.lastSync; saveCfg(); setSync('nuvem');
+    if (!silent) { toast('Sincronizado.'); render(); }
+    return true;
+  } catch (e) {
+    setSync('erro');
+    if (!silent) toast('Não consegui sincronizar: ' + e.message, 'err');
+    return false;
+  }
+}
+
+async function pullCloud(silent){
+  if (!syncReady()) { if (!silent) toast('Configure a sincronização em Ajustes.','err'); return false; }
+  try {
+    let remoto;
+    if (provider() === 'supabase') remoto = await sbRpc({});
+    else {
+      const j = await jsonp({ token: cfg.token, action: 'get' });
+      if (!j || j.ok === false) throw new Error((j && j.error) || 'resposta inválida');
+      remoto = j.data || null;
+    }
+    db = juntarComLocal(remoto);
+    saveLocal();
+    cfg.lastSync = new Date().toISOString(); saveCfg(); setSync('nuvem');
+    await pushCloud(true); /* devolve o que só existia neste aparelho */
+    if (!silent) { toast('Base atualizada.'); render(); }
+    return true;
+  } catch (e) {
+    setSync('erro');
+    if (!silent) toast('Não consegui baixar: ' + e.message, 'err');
+    return false;
+  }
+}
+
+let syncTimer = null;
+function schedulePush(){ if (!syncReady()) return; clearTimeout(syncTimer); syncTimer = setTimeout(() => pushCloud(true), 1500); }
+
+/* ---------- eventos ---------- */
+function onChangeHandler(e){
+  const t = e.target, id = t.id;
+  if (id === 'f_centro') {
+    const cur = ui.form.subtipoId || '';
+    const sel = $('#f_subtipo');
+    if (sel) sel.innerHTML = opt(subtiposDoCentro(t.value), cur, s=>s.nome, '—');
+    ui.form.centroId = t.value;
+  }
+  if (id === 'f_forma') {
+    const f = byId(db.formas, t.value);
+    const box = $('#boxCartao');
+    if (box) box.style.display = (f && f.credito) ? '' : 'none';
+    const parc = $('#f_parc');
+    if (f && f.credito) {
+      const cardSel = $('#f_cartao');
+      if (cardSel && !cardSel.value && db.cartoes.length) cardSel.value = db.cartoes[0].id;
+    } else if (parc) parc.value = '1';
+    ui.form.formaId = t.value;
+    atualizaPreview();
+  }
+  if (id === 'f_valor' || id === 'f_parc') atualizaPreview();
+  if (id === 'fa_mes') { ui.fat.mes = t.value; render(); }
+  if (id === 'fa_card') { ui.fat.card = t.value; render(); }
+  if (id === 'rp_user') { ui.rep.usuario = t.value; drawReports(); }
+  if (id === 'rp_centro') { ui.rep.centro = t.value; drawReports(); }
+  if (id === 'rp_gran') { ui.rep.gran = t.value; drawReports(); }
+  if (id === 'rp_tipo') { ui.rep.tipo = t.value; drawReports(); }
+  if (id === 'rp_base') { ui.rep.base = t.value; drawReports(); }
+  if (id === 'rp_ini' || id === 'rp_fim') { ui.rep[id==='rp_ini'?'ini':'fim'] = t.value; }
+  if (id === 'fl_centro') {
+    const cur = ui.filt.cur;
+    cur.centro = t.value; cur.subtipo = '';
+    $('#fl_sub').innerHTML = opt(subtiposDoCentro(t.value), '', s=>s.nome, 'Todos');
+    drawDespesas();
+  }
+  if (id === 'fl_ini' || id === 'fl_fim' || id === 'fl_user' || id === 'fl_sub' || id === 'fl_forma' || id === 'fl_cartao' || id === 'fl_tipo' || id === 'fl_base') {
+    drawDespesas();
+  }
+}
+
+function atualizaPreview(){
+  const v = num($('#f_valor').value);
+  const n = num($('#f_parc').value) || 1;
+  const f = byId(db.formas, $('#f_forma').value);
+  const el = $('#prevParcela');
+  if (!el) return;
+  if (f && f.credito && n > 1 && v) el.textContent = n + 'x de aproximadamente ' + money(v/n) + ' por mês na fatura do cartão.';
+  else el.textContent = '';
+}
+
+function onClickHandler(e){
+  const t = e.target;
+  const b = t.closest('button,[data-go]');
+  if (!b) return;
+
+  if (b.dataset.go) { go(b.dataset.go); return; }
+  if (b.dataset.tab) { go(b.dataset.tab); return; }
+
+  if (b.id === 'btnSalvar') { salvarLancamento(); return; }
+  if (b.id === 'btnLimpar') {
+    ui.form = {}; render();
+    return;
+  }
+  if (b.dataset.tipo) {
+    $$('#segTipo button').forEach(x=>x.classList.toggle('on', x === b));
+    return;
+  }
+  if (b.id === 'btnFiltrar') { ui.filt.cur = readFilters(); drawDespesas(); return; }
+  if (b.id === 'btnFiltrarLimpo') { ui.filt.cur = filterDefaults(); fillFilters(); return; }
+  if (b.id === 'btnGerar') { readRep(); drawReports(); return; }
+  if (b.id === 'btnPdfRel') { window.print(); return; }
+  if (b.id === 'btnCsvRel') { drawRelCsv(); return; }
+  if (b.dataset.p && b.closest('#segPreset')) {
+    const r = presetRange(b.dataset.p);
+    ui.filt.cur = Object.assign(ui.filt.cur || filterDefaults(), { ini: r.ini, fim: r.fim });
+    fillFilters(); return;
+  }
+  if (b.dataset.p && b.closest('#segRepPreset')) {
+    const r = presetRange(b.dataset.p);
+    ui.rep.ini = r.ini; ui.rep.fim = r.fim;
+    render(); return;
+  }
+  if (b.dataset.cad) { ui.cad = b.dataset.cad; render(); return; }
+  if (b.dataset.prov) {
+    cfg.provider = b.dataset.prov;
+    if (b.dataset.prov === 'local') { cfg.sbUrl = ''; cfg.sbKey = ''; cfg.cloudUrl = ''; cfg.token = ''; }
+    saveCfg(); render();
+    return;
+  }
+
+  /* CRUD cadastros */
+  if (b.id === 'addUser') {
+    const n = $('#u_nome').value.trim();
+    if (!n) return toast('Informe o nome.','err');
+    db.users.push(mark({ id: uid('u'), nome: n, cor: $('#u_cor').value }));
+    if (!db.config.currentUser) db.config.currentUser = db.users[db.users.length-1].id;
+    saveLocal(); schedulePush(); render(); toast('Usuário criado.'); return;
+  }
+  if (b.id === 'addCentro') {
+    const n = $('#c_nome').value.trim();
+    if (!n) return toast('Informe o nome.','err');
+    db.centros.push(mark({ id: uid('c'), nome: n, tipo: $('#c_tipo').value }));
+    saveLocal(); schedulePush(); render(); toast('Centro de custo criado.'); return;
+  }
+  if (b.id === 'addSubtipo') {
+    const n = $('#s_nome').value.trim();
+    if (!n) return toast('Informe o nome.','err');
+    const centros = $$('.s_cent:checked').map(x=>x.value);
+    db.subtipos.push(mark({ id: uid('s'), nome: n, centros: centros }));
+    saveLocal(); schedulePush(); render(); toast('Subtipo criado.'); return;
+  }
+  if (b.id === 'addForma') {
+    const n = $('#fo_nome').value.trim();
+    if (!n) return toast('Informe o nome.','err');
+    db.formas.push(mark({ id: uid('f'), nome: n, credito: $('#fo_cred').value === '1' }));
+    saveLocal(); schedulePush(); render(); toast('Forma criada.'); return;
+  }
+  if (b.id === 'addCartao') {
+    const n = $('#cc_nome').value.trim();
+    if (!n) return toast('Informe o nome do cartão.','err');
+    db.cartoes.push(mark({
+      id: uid('k'), nome: n, bandeira: $('#cc_band').value.trim(),
+      fechamento: $('#cc_fech').value, vencimento: $('#cc_venc').value,
+      limite: num($('#cc_lim').value), centroId: $('#cc_centro').value || ''
+    }));
+    saveLocal(); schedulePush(); render(); toast('Cartão criado.'); return;
+  }
+
+  if (b.dataset.renomear) {
+    const [kind, id] = b.dataset.renomear.split(':');
+    const arr = kind === 'usuarios' ? db.users : db[kind];
+    const o = byId(arr, id);
+    if (!o) return;
+    const n = window.prompt('Novo nome:', o.nome);
+    if (n && n.trim()) { o.nome = n.trim(); mark(o); saveLocal(); schedulePush(); render(); }
+    return;
+  }
+  if (b.dataset.remover) {
+    const [kind, id] = b.dataset.remover.split(':');
+    const arr = kind === 'usuarios' ? db.users : db[kind];
+    const o = byId(arr, id);
+    if (!o) return;
+    const usados = {
+      usuarios: db.lancamentos.filter(l=>l.usuarioId===id).length,
+      centros: db.lancamentos.filter(l=>l.centroId===id).length,
+      subtipos: db.lancamentos.filter(l=>l.subtipoId===id).length,
+      formas: db.lancamentos.filter(l=>l.formaId===id).length,
+      cartoes: db.lancamentos.filter(l=>l.cartaoId===id).length
+    }[kind] || 0;
+    let msg = 'Remover "' + o.nome + '"?';
+    if (usados) msg += '\n\nHá ' + usados + ' lançamento(s) usando este item. Eles ficarão sem referência.';
+    if (!confirmar(msg)) return;
+    db.deleted = db.deleted || [];
+    db.deleted.push({ id: id, ts: new Date().toISOString() });
+    if (kind === 'usuarios') db.users = db.users.filter(x=>x.id!==id);
+    else db[kind] = db[kind].filter(x=>x.id!==id);
+    if (kind === 'cartoes') Object.keys(db.faturasPago).forEach(k => { if (k.indexOf(id+'|') === 0) delete db.faturasPago[k]; });
+    if (kind === 'subtipos') db.subtipos.forEach(s => { s.centros = (s.centros||[]).filter(c=>c!==id); });
+    saveLocal(); schedulePush(); render(); toast('Removido.'); return;
+  }
+  if (b.dataset.edit) {
+    const l = byId(db.lancamentos, b.dataset.edit);
+    if (!l) return;
+    ui.form = {
+      editing: l.id, data: l.data, valor: (String(l.valor).replace('.',',')), descricao: l.descricao,
+      usuarioId: l.usuarioId, centroId: l.centroId, subtipoId: l.subtipoId, formaId: l.formaId,
+      cartaoId: l.cartaoId, tags: l.tags||[], obs: l.obs||'', parcelas: 1
+    };
+    go('lancar');
+    toast('Editando lançamento.');
+    return;
+  }
+  if (b.dataset.del) {
+    const l = byId(db.lancamentos, b.dataset.del);
+    if (!l) return;
+    if (!confirmar('Excluir "' + l.descricao + '" (' + money(l.valor) + ')?')) return;
+    db.deleted = db.deleted || [];
+    db.deleted.push({ id: l.id, ts: new Date().toISOString() });
+    db.lancamentos = db.lancamentos.filter(x=>x.id!==l.id);
+    saveLocal(); schedulePush(); render(); toast('Lançamento excluído.'); return;
+  }
+  if (b.dataset.pago) {
+    const key = b.dataset.pago + '|' + (ui.fat.mes || mkOf(todayISO()));
+    if (db.faturasPago[key]) delete db.faturasPago[key];
+    else db.faturasPago[key] = { ts: new Date().toISOString(), pago: true };
+    saveLocal(); schedulePush(); render(); return;
+  }
+  if (b.dataset.novacompra) {
+    ui.form = Object.assign({}, ui.form, { formaId: 'f_cc', cartaoId: b.dataset.novacompra });
+    go('lancar'); return;
+  }
+  if (b.dataset.exemplo) { carregarExemplo(); return; }
+  if (b.dataset.semexemplo) { removerExemplo(); return; }
+
+  /* nuvem */
+  if (b.id === 'sb_save') {
+    cfg.provider = 'supabase';
+    cfg.sbUrl = ($('#sb_url').value || '').trim();
+    cfg.sbKey = ($('#sb_key').value || '').trim();
+    cfg.token = ($('#sy_tok').value || '').trim();
+    saveCfg();
+    if (!syncReady()) { toast('Preencha endereço, chave e token.','err'); return; }
+    toast('Testando a conexão...');
+    sbTeste().then(r => {
+      if (r.ok) { toast('Conectado! Juntando as bases...'); pullCloud(false); }
+      else toast('Supabase: ' + r.error, 'err');
+    });
+    return;
+  }
+  if (b.id === 'sy_save') {
+    cfg.provider = 'apps';
+    cfg.cloudUrl = ($('#sy_url').value || '').trim();
+    cfg.token = ($('#sy_tok').value || '').trim();
+    saveCfg();
+    if (!syncReady()) { toast('Preencha endereço e token.','err'); return; }
+    toast('Testando a conexão...');
+    appsTeste().then(r => {
+      if (r.ok) { toast('Conectado!'); pullCloud(false); }
+      else toast('Apps Script: ' + r.error, 'err');
+    });
+    return;
+  }
+  if (b.id === 'sy_pull') { pullCloud(false); return; }
+  if (b.id === 'sy_push') { pushCloud(false); return; }
+  if (b.id === 'sy_help') { const h = $('#sy_helpBox'); h.style.display = h.style.display === 'none' ? '' : 'none'; return; }
+  if (b.id === 'bk_json') { baixar('cdp-backup-' + todayISO() + '.json', JSON.stringify(db, null, 2), 'application/json'); return; }
+  if (b.id === 'bk_csv') { baixar('cdp-lancamentos-' + todayISO() + '.csv', lancamentosCSV(db.lancamentos), 'text/csv;charset=utf-8'); return; }
+  if (b.id === 'wipe') {
+    if (!confirmar('Apagar TODOS os dados deste aparelho? Baixe um backup antes.')) return;
+    localStorage.removeItem(LS_KEY);
+    db = defaultDB(); saveLocal(); render(); toast('Dados apagados.'); return;
+  }
+  if (b.id === 'usrTrocar') {
+    const opts = db.users.map(u=>u.id+':'+u.nome).join('\n');
+    const v = window.prompt('Qual usuário está lançando? Digite o nome (ou um dos IDs):\n' + db.users.map(u=>u.nome).join(' / '), userName(currentUser()));
+    if (!v) return;
+    const found = db.users.filter(u => u.nome.toLowerCase() === v.trim().toLowerCase())[0] ||
+                  byId(db.users, v.trim());
+    if (found) { db.config.currentUser = found.id; saveLocal(); schedulePush(); render(); toast('Usuário: ' + found.nome); }
+    else toast('Usuário não encontrado.','err');
+    return;
+  }
+}
+
+function drawRelCsv(){
+  readRep();
+  const f = { ini: ui.rep.ini, fim: ui.rep.fim, usuario: ui.rep.usuario||'', centro: ui.rep.centro||'', tipo: ui.rep.tipo===''?'':ui.rep.tipo };
+  baixar('cdp-relatorio-' + ui.rep.ini + '_' + ui.rep.fim + '.csv', lancamentosCSV(filtrar(f)), 'text/csv;charset=utf-8');
+}
+
+/* ---------- arquivo de restauração ---------- */
+function lerBackup(file){
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const o = JSON.parse(r.result);
+      if (!o || (!o.users && !o.lancamentos)) throw new Error('arquivo não parece um backup do CDP');
+      if (!confirmar('Restaurar este backup? Os dados atuais deste aparelho serão substituídos.')) return;
+      db = migrate(o);
+      saveLocal(); schedulePush(); render();
+      toast('Backup restaurado.');
+    } catch (e) { toast('Arquivo inválido: ' + e.message, 'err'); }
+  };
+  r.readAsText(file);
+}
+
+/* ---------- boot ---------- */
+function boot(){
+  loadCfg();
+  const hashTab = location.hash.replace('#','');
+  if (hashTab && TABS.some(x => x[0] === hashTab)) ui.tab = hashTab;
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').catch(function(){});
+  }
+  db = loadLocal();
+  if (!db) { db = defaultDB(); }
+  /* migrações leves */
+  if (db.users.length && !byId(db.users, db.config.currentUser)) db.config.currentUser = db.users[0].id;
+
+  $('#tabs').innerHTML = TABS.map(t => '<button class="tab" data-tab="'+t[0]+'"><span class="ic">'+t[2]+'</span>'+esc(t[1])+'</button>').join('');
+
+  document.body.addEventListener('input', onChangeHandler);
+  document.body.addEventListener('change', e => {
+    onChangeHandler(e);
+    if (e.target.id === 'bk_file' && e.target.files[0]) lerBackup(e.target.files[0]);
+    if (e.target.id === 'dvQ') {
+      const q = e.target.value.toLowerCase().trim();
+      const card = $('#dvListCard');
+      if (card) {
+        let n = 0;
+        Array.prototype.forEach.call(card.querySelectorAll('tbody tr'), tr => {
+          const hit = !q || tr.textContent.toLowerCase().indexOf(q) >= 0;
+          tr.style.display = hit ? '' : 'none';
+          if (hit) n++;
+        });
+        const cnt = $('#dvCount');
+        if (cnt) cnt.textContent = q ? (n + ' de ' + card.querySelectorAll('tbody tr').length + ' itens') : (card.querySelectorAll('tbody tr').length + ' itens');
+      }
+    }
+  });
+  document.body.addEventListener('click', onClickHandler);
+
+  /* navegação por hash */
+  window.addEventListener('hashchange', () => {
+    const t = location.hash.replace('#','');
+    if (t && TABS.some(x=>x[0]===t)) { ui.tab = t; render(); }
+  });
+
+  /* com nuvem configurada, busca a base antes de decidir a tela inicial */
+  if (syncReady()) {
+    setSync('nuvem');
+    pullCloud(true).then(posBoot, posBoot);
+  } else {
+    posBoot();
+  }
+}
+
+function posBoot(){
+  /* modo demonstração: ?demo=1 */
+  if (/[?&]demo=1/.test(location.search) && !db.users.length) {
+    criarEstrutura('Família');
+    const tabDemo = ui.tab;
+    carregarExemplo();
+    ui.tab = tabDemo;
+    render();
+    return;
+  }
+
+  /* se nunca usou, mostra boas-vindas com dados de exemplo */
+  if (!db.users.length && !localStorage.getItem('cdp.viu')) {
+    localStorage.setItem('cdp.viu','1');
+    $('#view').innerHTML = `<div class="card welcome">
+      <h2>Bem-vindo ao CDP</h2>
+      <p>Controle de despesas da família: lançamentos por usuário numa base única, centros de custo, subtipos, formas de pagamento, faturas de cartão e relatórios por período.</p>
+      <label>Seu nome<input id="w_nome" placeholder="Como você quer aparecer nos lançamentos"></label>
+      <div class="row"><button class="btn primary" id="w_comecar">Começar do zero</button><button class="btn" id="w_exemplo">Ver com dados de exemplo</button></div>
+      <div class="hint">Tudo fica salvo no aparelho e pode ser sincronizado entre celular e computador na aba Ajustes.</div>
+    </div>`;
+    $('#w_comecar').onclick = () => {
+      const n = ($('#w_nome').value || 'Eu').trim();
+      criarEstrutura(n); render(); toast('Pronto! Cadastre seus centros de custo.');
+      go('lancar');
+    };
+    $('#w_exemplo').onclick = () => {
+      const n = ($('#w_nome').value || 'Família').trim();
+      criarEstrutura(n); carregarExemplo();
+    };
+    return;
+  }
+  render();
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  }
+}
+
+document.addEventListener('DOMContentLoaded', boot);
+</script>
+</body>
+</html>

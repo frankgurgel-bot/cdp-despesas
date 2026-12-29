@@ -1,0 +1,24 @@
+{
+  "name": "CDP — Controle de Despesas da Família",
+  "short_name": "CDP Despesas",
+  "description": "Controle de despesas pessoais da família: lançamentos por usuário, centros de custo, subtipos, formas de pagamento, faturas de cartão e relatórios por período.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0f1620",
+  "theme_color": "#0f1620",
+  "lang": "pt-BR",
+  "categories": [
+    "finance",
+    "productivity"
+  ],
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
