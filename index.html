@@ -171,6 +171,18 @@ header{border-bottom:1px solid var(--line)}
 .kpi b.ok,.ok{color:var(--accent2)}
 .empty{padding:24px;text-align:center;color:var(--muted);font-size:13px}
 @media (max-width:360px){ .kpis{grid-template-columns:1fr} .linha-mes{grid-template-columns:72px 1fr auto} }
+
+/* ---------- melhor cartão e faturas por cartão ---------- */
+.melhor-linha{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;
+  padding:9px 10px;border-radius:11px;border:1px solid var(--line);cursor:pointer}
+.melhor-linha>span{font-size:13px;font-weight:600}
+.melhor-linha>.barra{grid-column:1/2;height:7px}
+.melhor-linha>b{font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.melhor-linha>.mini{grid-column:1/3}
+.melhor-linha.melhor{border-color:var(--accent2);background:rgba(90,190,140,.08)}
+.melhor-linha:active{transform:scale(.99)}
+tr.fat-linha{cursor:pointer}
+tr.fat-linha:active{background:var(--bg2)}
 </style>
 </head>
 <body>
@@ -186,7 +198,7 @@ header{border-bottom:1px solid var(--line)}
 <nav id="tabs"></nav>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.0.1';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -387,11 +399,17 @@ function competenciaCartao(dataISO, cartaoId){
 /* vencimento da fatura: dia de vencimento do cartão no mês seguinte ao fechamento */
 function vencimentoFatura(mk, cartaoId){
   const c = byId(db.cartoes, cartaoId);
-  const dia = c && parseInt(c.vencimento, 10) ? parseInt(c.vencimento, 10) : 0;
-  const p = String(mk).split('-').map(Number);
+  if (!c) return mk + '-' + pad2(daysInMonth.apply(null, mk.split('-').map(Number)));
+  const diaV = parseInt(c.vencimento, 10) || 0;
+  const diaF = parseInt(c.fechamento, 10) || 0;
+  /* se o vencimento é antes (ou no mesmo dia) do fechamento, ele cai no mês
+     seguinte — é o caso de um cartão que fecha dia 28 e vence dia 10 */
+  let alvo = mk;
+  if (diaV && diaF && diaV <= diaF) alvo = addMonths(mk, 1);
+  const p = String(alvo).split('-').map(Number);
   const ultimo = daysInMonth(p[0], p[1]);
-  const d = dia ? Math.min(dia, ultimo) : ultimo;
-  return mk + '-' + pad2(d);
+  const d = diaV ? Math.min(diaV, ultimo) : ultimo;
+  return alvo + '-' + pad2(d);
 }
 
 /* ============================================================
@@ -1172,6 +1190,15 @@ function viewLancar(){
       </div>
     </div>
 
+    <div class="card-in" id="boxMelhor">
+      <div class="row between">
+        <b>Qual cartão usar?</b>
+        <button class="btn xs" id="btnMelhor">comparar</button>
+      </div>
+      <div class="hint mini">Mostro em qual cartão a compra cai mais tarde na fatura, contando o fechamento de cada um.</div>
+      <div id="melhorRes"></div>
+    </div>
+
     <label>Observação <span class="hint">(opcional)</span>
       <input type="text" id="f_obs" value="${esc(F.obs || '')}">
     </label>
@@ -1317,6 +1344,68 @@ function salvarLancamento(){
   ui.form = { centroId: f.centroId, formaId: f.formaId, tipoId: f.tipoId, data: f.data, tipoReg: f.tipoReg, cartaoId: f.cartaoId };
   toast('Lançamento salvo.');
   render();
+}
+
+/* ============================================================
+   MELHOR CARTÃO PARA A COMPRA
+   Para cada cartão, calcula em qual fatura a compra entra e quando
+   vence. Ordena do vencimento mais distante para o mais próximo:
+   quanto mais tarde, mais tempo a pessoa tem para pagar.
+   ============================================================ */
+function calcularMelhoresCartoes(dataISO, valor){
+  const dia = String(dataISO || '').slice(0, 10) || todayISO();
+  const hoje = new Date();
+  const lista = db.cartoes.map(c => {
+    const comp = competenciaCartao(dia, c.id);
+    const venc = vencimentoFatura(comp, c.id);
+    const dias = Math.round((parseYMD(venc) - new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate())) / 86400000);
+    const fech = parseInt(c.fechamento, 10) || 0;
+    const diaCompra = parseInt(dia.slice(8, 10), 10);
+    return {
+      cartao: c, competencia: comp, venc: venc, dias: dias,
+      folga: fech ? (fech - diaCompra) : 0,
+      semFechamento: !fech,
+      usado: db.lancamentos.filter(l => l.cartaoId === c.id && l.competencia === comp).reduce((t, l) => t + l.valor, 0)
+    };
+  });
+  return lista.sort((a, b) => b.dias - a.dias);
+}
+
+function drawMelhorCartao(){
+  const el = $('#melhorRes');
+  if (!el) return;
+  const f = formValues();
+  if (!f.valor) { el.innerHTML = '<div class="hint">Informe o valor para comparar.</div>'; return; }
+  if (!db.cartoes.length) { el.innerHTML = '<div class="hint">Cadastre um cartão primeiro.</div>'; return; }
+
+  const lista = calcularMelhoresCartoes(f.data, f.valor);
+  const maxDias = Math.max.apply(null, lista.map(x => x.dias).concat([1]));
+
+  el.innerHTML = '<div class="curva">' + lista.map((x, i) => {
+    const melhor = i === 0 && !x.semFechamento;
+    return '<div class="melhor-linha' + (melhor ? ' melhor' : '') + '" data-escartao="' + x.cartao.id + '">' +
+      '<span>' + (melhor ? '★ ' : '') + esc(x.cartao.nome) + '</span>' +
+      '<div class="barra"><i style="width:' + Math.round(Math.max(0, x.dias) / Math.max(1, maxDias) * 100) + '%"></i></div>' +
+      '<b>' + (x.dias >= 0 ? x.dias + ' dias' : 'vencida') + '</b>' +
+      '<div class="mini muted">' + (x.semFechamento ? 'sem fechamento cadastrado'
+        : 'cai na fatura ' + mlab(x.competencia) + ' · vence ' + fmtD(x.venc)) +
+        (x.usado ? ' · já tem ' + money(x.usado) : '') + '</div>' +
+      '</div>';
+  }).join('') + '</div>' +
+  '<div class="hint mini">★ = mais tempo para pagar. Toque no cartão para escolhê-lo.</div>';
+
+  $$('#melhorRes .melhor-linha').forEach(div => {
+    div.onclick = () => {
+      const sel = $('#f_cartao');
+      if (sel) {
+        sel.value = div.dataset.escartao;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        ui.form.cartaoId = div.dataset.escartao;
+        toast('Cartão escolhido: ' + cartaoName(div.dataset.escartao));
+        atualizaPreview();
+      }
+    };
+  });
 }
 
 
@@ -1517,85 +1606,155 @@ function fecharModal(){ const m = $('#modal'); if (m) m.remove(); MODAL_USER = n
 
 /* ============================================================
    FATURAS
+   Mostra uma linha por cartão no mês escolhido, com o total de
+   cada fatura, o vencimento e a data em que foi paga.
    ============================================================ */
+
 function viewFaturas(){
   const f = ui.fat || {};
-  const cartoes = db.cartoes;
-  if (!cartoes.length) {
+  if (!db.cartoes.length) {
     return '<div class="card"><b>Faturas</b><div class="hint">Cadastre um cartão em <b>Cadastros → Cartões</b> para ver as faturas.</div></div>';
   }
-  const cartaoId = f.cartaoId || cartoes[0].id;
   const hoje = mkOf(todayISO());
   const mks = [];
-  for (let i = -12; i <= 5; i++) mks.push(addMonths(hoje, i));
-
-  const optCart = selectOpts(cartoes.map(c => [c.id, c.nome]), cartaoId);
+  for (let i = -12; i <= 8; i++) mks.push(addMonths(hoje, i));
   const optMes = selectOpts(mks.map(m => [m, mlabFull(m)]), f.mes || hoje);
 
   return `
   <div class="card">
-    <div class="grid2">
-      <label>Cartão<select id="fat_cartao">${optCart}</select></label>
-      <label>Mês da fatura<select id="fat_mes">${optMes}</select></label>
+    <label>Fatura de qual mês<select id="fat_mes">${optMes}</select></label>
+    <div class="row">
+      <button class="btn xs" data-fatmes="-1">‹ mês anterior</button>
+      <label class="chk mini" style="margin-left:auto"><input type="checkbox" id="fat_soaberto"${f.soAberto ? ' checked' : ''}> só em aberto</label>
     </div>
-    <div class="hint">A fatura reúne as compras cuja data caiu depois do fechamento do mês anterior até o fechamento deste mês.</div>
+    <div class="hint">Cada cartão tem a sua fatura neste mês. Toque numa linha para ver as compras.</div>
   </div>
   <div id="fatResult"></div>`;
 }
 
-function drawFaturas(){
-  const cartaoId = $('#fat_cartao').value;
-  const mes = $('#fat_mes').value;
-  ui.fat = { cartaoId: cartaoId, mes: mes };
-  const cartao = byId(db.cartoes, cartaoId);
-  const itens = db.lancamentos
-    .filter(l => l.cartaoId === cartaoId && l.competencia === mes && l.tipo !== 'R')
-    .sort((a, b) => (a.dataDespesa || '').localeCompare(b.dataDespesa || ''));
-  const total = itens.reduce((t, l) => t + l.valor, 0);
-  const pago = !!(db.faturasPago || {})[cartaoId + '|' + mes];
-  const venc = vencimentoFatura(mes, cartaoId);
+/* totais de uma fatura */
+function faturaDoCartao(cartaoId, mes){
+  const itens = db.lancamentos.filter(l =>
+    l.cartaoId === cartaoId && l.competencia === mes && l.tipo !== 'R');
+  return {
+    itens: itens,
+    total: itens.reduce((t, l) => t + l.valor, 0),
+    pago: (db.faturasPago || {})[cartaoId + '|' + mes] || null,
+    venc: vencimentoFatura(mes, cartaoId)
+  };
+}
 
-  const linhas = itens.map(l =>
-    fmtDM(l.dataDespesa) + ' · ' + l.descricao +
-    (l.parcela ? ' (' + l.parcela + ')' : '') +
-    ' · ' + money(l.valor) +
-    ' · ' + centroName(l.centroId));
+function drawFaturas(){
+  const sel = $('#fat_mes');
+  const mes = sel ? sel.value : (ui.fat.mes || mkOf(todayISO()));
+  ui.fat = { mes: mes, soAberto: $('#fat_soaberto') ? $('#fat_soaberto').checked : false };
+
+  const linhas = db.cartoes.map(c => {
+    const f = faturaDoCartao(c.id, mes);
+    return { cartao: c, fatura: f };
+  }).filter(x => !ui.fat.soAberto || !x.fatura.pago);
+
+  const totalGeral = linhas.reduce((t, x) => t + x.fatura.total, 0);
+  const abertoValor = linhas.filter(x => !x.fatura.pago).reduce((t, x) => t + x.fatura.total, 0);
+  const aberto = linhas.filter(x => !x.fatura.pago).length;
+
+  let corpo = '';
+  if (!linhas.length) {
+    corpo = '<div class="empty">Nenhuma fatura nesta situação.</div>';
+  } else {
+    corpo = linhas.map(x => {
+      const c = x.cartao, f = x.fatura;
+      const pagoEm = f.pago && f.pago.pagoEm ? fmtD(String(f.pago.pagoEm).slice(0, 10)) : '';
+      return '<tr class="fat-linha" data-fatcartao="' + c.id + '">' +
+        '<td><b>' + esc(c.nome) + '</b>' +
+          '<div class="mini muted">' + (c.fechamento ? 'fecha dia ' + esc(c.fechamento) : 'sem fechamento') +
+            (c.vencimento ? ' · vence dia ' + esc(c.vencimento) : '') + '</div>' +
+          '<div class="mini ' + (f.pago ? 'ok' : 'warn') + '">' +
+            (f.pago ? 'paga em ' + (pagoEm || '—') : 'em aberto') + '</div></td>' +
+        '<td class="r"><b>' + money(f.total) + '</b>' +
+          '<div class="mini muted">vence ' + fmtDM(f.venc) + '</div></td>' +
+        '</tr>';
+    }).join('');
+  }
 
   $('#fatResult').innerHTML = `
   <div class="kpis">
-    <div class="kpi"><span>Total da fatura</span><b>${money(total)}</b><i>${itens.length} itens</i></div>
-    <div class="kpi"><span>Vencimento</span><b class="mini2">${fmtD(venc)}</b><i>${cartao ? cartao.nome : ''}</i></div>
-    <div class="kpi"><span>Situação</span><b class="${pago ? 'ok' : 'warn'}">${pago ? 'Paga' : 'Em aberto'}</b>
-      <i><button class="btn xs" id="fatPago">${pago ? 'marcar em aberto' : 'marcar paga'}</button></i></div>
+    <div class="kpi"><span>Total das faturas</span><b>${money(totalGeral)}</b><i>${linhas.length} cartões</i></div>
+    <div class="kpi"><span>Em aberto</span><b class="${aberto ? 'warn' : 'ok'}">${money(abertoValor)}</b><i>${aberto === 0 ? 'todas pagas' : 'a pagar'}</i></div>
   </div>
   <div class="card">
-    <div class="row between"><b>${mlabFull(mes)} — ${cartao ? esc(cartao.nome) : ''}</b>
-      <button class="btn xs" id="fatZap">Enviar pelo WhatsApp</button></div>
+    <div class="row between"><b>${mlabFull(mes)} — por cartão</b>
+      <button class="btn xs" id="fatZap">WhatsApp</button></div>
+    ${linhas.length ? '<table class="tbl"><tbody>' + corpo +
+      '<tr class="tot"><td><b>Total</b></td><td class="r"><b>' + money(totalGeral) + '</b></td></tr>' +
+      '</tbody></table>' : corpo}
+  </div>
+  <div id="fatDetalhe"></div>`;
+
+  $$('#fatResult tr.fat-linha').forEach(tr => {
+    tr.onclick = () => abrirDetalheFatura(tr.dataset.fatcartao, mes);
+  });
+
+  const bZap = $('#fatZap');
+  if (bZap) bZap.onclick = () => {
+    const ls = linhas.map(x => x.cartao.nome + ': ' + money(x.fatura.total) +
+      ' (vence ' + fmtDM(x.fatura.venc) + (x.fatura.pago ? ', paga' : ', em aberto') + ')');
+    const t = 'Faturas de ' + mlabFull(mes);
+    abrirEnvioZap(t, textoZap(t, ls.concat(['', 'Total: ' + money(totalGeral)])));
+  };
+}
+
+function abrirDetalheFatura(cartaoId, mes){
+  const cartao = byId(db.cartoes, cartaoId);
+  const f = faturaDoCartao(cartaoId, mes);
+  const itens = f.itens.sort((a, b) => (a.dataDespesa || '').localeCompare(b.dataDespesa || ''));
+  const pagoEm = f.pago && f.pago.pagoEm ? fmtD(String(f.pago.pagoEm).slice(0, 10)) : '';
+
+  const alvo = $('#fatDetalhe');
+  if (!alvo) return;
+  alvo.innerHTML = `
+  <div class="card">
+    <div class="row between"><b>${esc(cartao ? cartao.nome : '')} · ${mlabFull(mes)}</b>
+      <button class="btn xs" id="fatZapDet">WhatsApp</button></div>
+    <div class="hint">${itens.length} compras · total <b>${money(f.total)}</b> · vence ${fmtD(f.venc)} ·
+      ${f.pago ? 'paga em <b class="ok">' + (pagoEm || '—') + '</b>' : '<b class="warn">em aberto</b>'}</div>
+    <div class="row">
+      <button class="btn" id="fatPago">${f.pago ? 'marcar em aberto' : 'marcar como paga'}</button>
+      ${f.pago ? '<button class="btn" id="fatDataPago">mudar a data do pagamento</button>' : ''}
+    </div>
     ${itens.length ? '<table class="tbl lanc"><tbody>' + itens.map(l =>
       '<tr><td class="dia">' + fmtDM(l.dataDespesa) + '</td>' +
       '<td><b>' + esc(l.descricao) + '</b><div class="mini muted">' +
         esc(centroName(l.centroId)) + (l.parcela ? ' · ' + l.parcela : '') + '</div></td>' +
       '<td class="r"><b>' + money(l.valor) + '</b></td></tr>').join('') +
-      '<tr class="tot"><td colspan="2"><b>Total</b></td><td class="r"><b>' + money(total) + '</b></td></tr>' +
-      '</tbody></table>'
-      : '<div class="empty">Nenhuma compra nesta fatura.</div>'}
+      '<tr class="tot"><td colspan="2"><b>Total</b></td><td class="r"><b>' + money(f.total) + '</b></td></tr>' +
+      '</tbody></table>' : '<div class="empty">Nenhuma compra nesta fatura.</div>'}
   </div>`;
 
-  const bPago = $('#fatPago');
-  if (bPago) bPago.onclick = () => {
+  $('#fatPago').onclick = () => {
     db.faturasPago = db.faturasPago || {};
     const k = cartaoId + '|' + mes;
     if (db.faturasPago[k]) delete db.faturasPago[k];
-    else db.faturasPago[k] = { ts: new Date().toISOString() };
-    saveLocal(); pushCloud(); drawFaturas();
+    else db.faturasPago[k] = { ts: new Date().toISOString(), pagoEm: todayISO() };
+    saveLocal(); pushCloud(); drawFaturas(); abrirDetalheFatura(cartaoId, mes);
   };
-  const bZap = $('#fatZap');
-  if (bZap) bZap.onclick = () => {
-    const titulo = 'Fatura ' + mlabFull(mes) + ' — ' + (cartao ? cartao.nome : '');
-    const txt = textoZap(titulo, linhas.concat(['', 'Total: ' + money(total),
-      'Vencimento: ' + fmtD(venc), 'Situação: ' + (pago ? 'Paga' : 'Em aberto')]));
-    abrirEnvioZap(titulo, txt);
+  const bData = $('#fatDataPago');
+  if (bData) bData.onclick = () => {
+    const atual = (db.faturasPago[cartaoId + '|' + mes] || {}).pagoEm || todayISO();
+    const d = window.prompt('Data em que a fatura foi paga (AAAA-MM-DD):', atual);
+    if (d === null) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.trim())) return toast('Use o formato AAAA-MM-DD.', 'err');
+    db.faturasPago[cartaoId + '|' + mes].pagoEm = d.trim();
+    saveLocal(); pushCloud(); drawFaturas(); abrirDetalheFatura(cartaoId, mes);
   };
+  $('#fatZapDet').onclick = () => {
+    const t = 'Fatura ' + mlabFull(mes) + ' — ' + (cartao ? cartao.nome : '');
+    abrirEnvioZap(t, textoZap(t,
+      itens.map(l => fmtDM(l.dataDespesa) + ' ' + l.descricao + ': ' + money(l.valor))
+        .concat(['', 'Total: ' + money(f.total), 'Vence: ' + fmtD(f.venc)]),
+      f.pago ? 'Paga em ' + (pagoEm || '—') : 'Em aberto'));
+  };
+  window.scrollTo(0, document.body.scrollHeight);
 }
 
 /* ============================================================
@@ -2115,6 +2274,7 @@ function onClickHandler(ev){
   }
 
   const id = b.id;
+  if (id === 'btnMelhor') { drawMelhorCartao(); return; }
   if (id === 'btnSalvar') { salvarLancamento(); return; }
   if (id === 'btnLimpar') { ui.form = {}; render(); return; }
   if (id === 'addCentro') {
@@ -2243,6 +2403,7 @@ function onInputHandler(ev){
     }
     return;
   }
+  if (t.id === 'fat_mes' || t.id === 'fat_soaberto') { drawFaturas(); return; }
   if (t.id === 'f_parc' || t.id === 'f_juros' || t.id === 'f_data' || t.id === 'f_valor' ||
       t.id === 'f_parcvalor' || t.id === 'f_total' || t.id === 'f_cartao') {
     if (t.id === 'f_juros') {
