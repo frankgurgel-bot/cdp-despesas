@@ -158,7 +158,7 @@ header{border-bottom:1px solid var(--line)}
 <nav id="tabs"></nav>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Familia */
-const APP_VERSION = '1.2.4';
+const APP_VERSION = '1.2.5';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -354,8 +354,11 @@ const TABS = [
 
 function renderTrancado(){
   if (!SESSAO) { ui.tab = 'lancar'; }
+  /* o cabeçalho continua visível para o botão Instalar; esconde só o resto */
   const header = document.querySelector('header');
-  if (header) header.style.display = 'none';
+  if (header) header.style.display = '';
+  const esconder = ['syncDot','usrTrocar','btnSair'];
+  esconder.forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
   const tabs = document.getElementById('tabs');
   if (tabs) tabs.style.display = 'none';
   const v = document.getElementById('view');
@@ -380,6 +383,8 @@ function ligarTelasLock(){
 function render(){
   const header = document.querySelector('header');
   if (header) header.style.display = '';
+  const mostrar = ['syncDot','usrTrocar','btnSair'];
+  mostrar.forEach(id => { const el = document.getElementById(id); if (el) el.style.display = ''; });
   const tabs = document.getElementById('tabs');
   if (tabs) tabs.style.display = '';
   const cur = currentUser();
@@ -2433,9 +2438,10 @@ function jaInstalado(){
 
 function podeInstalar(){
   if (jaInstalado()) return false;
-  const s = sistemaAtual();
-  /* iPhone instala pela tela de início; os demais, pelo prompt do navegador ou pelo menu */
-  return !!PROMPT_INSTALAR || s.ios || s.android || s.win || s.mac;
+  /* Sempre oferecer: onde o navegador aceita instalar de verdade, o botão usa o
+     prompt nativo; nos outros casos abre o passo a passo do sistema. Antes ele
+     sumia em aparelhos não reconhecidos, e a pessoa não achava como instalar. */
+  return true;
 }
 
 function rotuloInstalar(){
