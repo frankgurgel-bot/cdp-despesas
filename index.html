@@ -135,7 +135,22 @@ header{border-bottom:1px solid var(--line)}
 
 /* ---------- cabeçalho: instalar e sair ---------- */
 .pill-instalar{background:linear-gradient(140deg,var(--accent),var(--accent2));border:0;color:#04231f;
-  border-radius:999px;padding:7px 13px;font-size:12.5px;font-weight:800;cursor:pointer;font-family:inherit;white-space:nowrap}
+  border-radius:999px;padding:7px 13px;font-size:12.5px;font-weight:800;cursor:pointer;font-family:inherit;
+  white-space:nowrap;flex:0 0 auto;order:-1;box-shadow:0 0 0 2px rgba(90,190,140,.25)}
+header{gap:8px;overflow:visible}
+header .brand{flex:0 0 auto;min-width:0}
+header .sp{flex:1 1 auto;min-width:0}
+#usrTrocar{flex:0 1 auto;max-width:96px;overflow:hidden;text-overflow:ellipsis}
+#btnSair{flex:0 0 auto}
+#syncDot{flex:0 0 auto}
+/* celular estreito: o botão fica só com o ícone de instalar + texto curto */
+@media (max-width:430px){
+  header{padding:8px 10px;gap:6px}
+  .pill-instalar{padding:6px 10px;font-size:12px}
+  .versao-topo{display:none}          /* continua na barra do rodapé */
+  .pill-user{max-width:74px}
+  .brand b{display:none}              /* só o logo, para o botão Instalar caber */
+}
 .pill-sair{background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:999px;
   width:32px;height:32px;font-size:14px;cursor:pointer;font-family:inherit}
 .pill-instalar:active,.pill-sair:active{transform:scale(.96)}
@@ -202,7 +217,7 @@ body.trancado .versao-barra{position:fixed}
 </head>
 <body>
 <header>
-  <div class="brand"><span class="logo">◗</span>CDP<span class="versao-topo" id="versaoTopo">v—</span></div>
+  <div class="brand"><span class="logo">◗</span><b>CDP</b><span class="versao-topo" id="versaoTopo">v—</span></div>
   <div class="sp"></div>
   <span class="dot dot-ok" id="syncDot" title="Salvo neste aparelho"></span>
   <button class="pill-instalar" data-instalar title="Instalar o app neste aparelho">Instalar</button>
@@ -214,7 +229,7 @@ body.trancado .versao-barra{position:fixed}
 <div class="versao-barra" id="versaoBarra">CDP v—</div>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '2.0.3';
+const APP_VERSION = '2.0.4';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -2969,13 +2984,21 @@ function podeInstalar(){
 }
 
 function rotuloInstalar(){
-  if (jaInstalado()) return 'App instalado';
+  if (jaInstalado()) return 'Instalado';
+  /* rótulo curto de propósito: "Instalar no Android" não cabia no cabeçalho do
+     celular e empurrava o botão para fora da tela. O passo a passo por sistema
+     aparece no próprio botão, ao tocar. */
+  return 'Instalar';
+}
+
+/* nome do sistema, para o passo a passo e para o título do botão */
+function nomeSistema(){
   const s = sistemaAtual();
-  if (s.ios) return 'Instalar no iPhone';
-  if (s.android) return 'Instalar no Android';
-  if (s.win) return 'Instalar no Windows';
-  if (s.mac) return 'Instalar no Mac';
-  return 'Instalar o app';
+  if (s.ios) return 'iPhone / iPad';
+  if (s.android) return 'Android';
+  if (s.win) return 'Windows';
+  if (s.mac) return 'Mac';
+  return 'este aparelho';
 }
 
 async function acaoInstalar(){
@@ -2994,52 +3017,69 @@ async function acaoInstalar(){
   abrirComoInstalar();
 }
 
+function passosDoSistema(qual){
+  if (qual === 'ios') return [
+    'Abra esta página no <b>Safari</b> (no iPhone, só o Safari instala).',
+    'Toque no botão <b>Compartilhar</b> (o quadrado com a flecha para cima).',
+    'Role e toque em <b>Adicionar à Tela de Início</b>.',
+    'Confirme em <b>Adicionar</b>: o ícone do CDP aparece junto dos seus apps.'
+  ];
+  if (qual === 'android') return [
+    'Abra esta página no <b>Chrome</b>.',
+    'Toque no menu <b>⋮</b> (três pontinhos, canto superior direito).',
+    'Toque em <b>Instalar aplicativo</b> (ou <b>Adicionar à tela inicial</b>).',
+    'Confirme: o CDP abre em tela cheia, com ícone próprio.'
+  ];
+  if (qual === 'win') return [
+    'Abra esta página no <b>Chrome</b> ou no <b>Edge</b>.',
+    'Clique no ícone de <b>instalar</b> na barra de endereço (um monitor com uma seta).',
+    'Ou abra o menu <b>⋮</b> → <b>Instalar CDP</b>.',
+    'Confirme em <b>Instalar</b>: o app ganha atalho no Menu Iniciar.'
+  ];
+  if (qual === 'mac') return [
+    'Abra esta página no <b>Chrome</b> ou no <b>Edge</b>.',
+    'Clique no ícone de <b>instalar</b> na barra de endereço.',
+    'Ou menu <b>⋮</b> → <b>Instalar CDP</b> (no Safari 17+: menu <b>Arquivo</b> → <b>Adicionar ao Dock</b>).',
+    'Confirme: o app fica no Launchpad/Dock e abre em janela própria.'
+  ];
+  return [];
+}
+
 function abrirComoInstalar(){
   const s = sistemaAtual();
-  let passos = [];
-  if (s.ios) {
-    passos = [
-      'Abra esta página no <b>Safari</b> (no iPhone, só o Safari instala).',
-      'Toque no botão <b>Compartilhar</b> (o quadrado com a flecha para cima).',
-      'Role e toque em <b>Adicionar à Tela de Início</b>.',
-      'Confirme em <b>Adicionar</b>. O ícone do CDP aparece junto dos seus apps.'
-    ];
-  } else if (s.android) {
-    passos = [
-      'Abra esta página no <b>Chrome</b>.',
-      'Toque no menu <b>⋮</b> (três pontinhos, canto superior direito).',
-      'Toque em <b>Instalar aplicativo</b> ou <b>Adicionar à tela inicial</b>.',
-      'Confirme: o CDP passa a abrir em tela cheia, com ícone próprio.'
-    ];
-  } else if (s.win) {
-    passos = [
-      'Abra esta página no <b>Chrome</b> ou <b>Edge</b>.',
-      'Clique no ícone de <b>instalar</b> na barra de endereço (um monitorzinho com seta).',
-      'Ou use o menu <b>⋮</b> → <b>Instalar CDP</b>.',
-      'Confirme em <b>Instalar</b>: o app ganha atalho no Menu Iniciar e na área de trabalho.'
-    ];
-  } else if (s.mac) {
-    passos = [
-      'Abra esta página no <b>Chrome</b> ou <b>Edge</b>.',
-      'Clique no ícone de <b>instalar</b> na barra de endereço.',
-      'Ou use o menu <b>⋮</b> → <b>Instalar CDP</b> (no Safari 17+: menu <b>Arquivo</b> → <b>Adicionar ao Dock</b>).',
-      'Confirme: o app fica no Launchpad/Dock, abrindo em janela própria.'
-    ];
-  } else {
-    passos = [
-      'Abra esta página no <b>Chrome</b> ou <b>Edge</b>.',
-      'Use o menu do navegador → <b>Instalar aplicativo</b>.'
-    ];
-  }
+  const meu = s.ios ? 'ios' : s.android ? 'android' : s.win ? 'win' : s.mac ? 'mac' : '';
+  const sistemas = [['ios', 'iPhone / iPad', '📱'], ['android', 'Android', '🤖'],
+                    ['win', 'Windows', '🖥️'], ['mac', 'Mac', '💻']];
+  /* sem reconhecer o aparelho, mostra os quatro caminhos em abas, para a pessoa
+     escolher o dela em vez de ficar sem instrução nenhuma */
+  const lista = meu ? [meu] : sistemas.map(x => x[0]);
+
+  const abas = meu ? '' :
+    '<div class="seg small wrap" id="segInst">' +
+    sistemas.map(x => '<button data-inst="' + x[0] + '" class="' + (x[0] === lista[0] ? 'on' : '') + '">' +
+      x[2] + ' ' + x[1] + '</button>').join('') + '</div>';
+
   const el = document.createElement('div');
   el.id = 'modal';
   el.className = 'modal-fundo';
-  el.innerHTML = '<div class="modal"><h3>' + rotuloInstalar() + '</h3>' +
-    '<ol class="passos">' + passos.map(p => '<li>' + p + '</li>').join('') + '</ol>' +
-    '<div class="hint">Depois de instalado, o CDP abre com ícone próprio e funciona sem internet. ' +
-    'A base continua a mesma: o que você lança aqui aparece no celular e no computador.</div>' +
+  el.innerHTML = '<div class="modal">' +
+    '<h3>Instalar o CDP' + (meu ? ' — ' + nomeSistema() : '') + '</h3>' +
+    '<div class="hint">Fica com ícone próprio na tela, abre em tela cheia e funciona sem internet. A base é a mesma: o que você lança no celular aparece no computador.</div>' +
+    abas +
+    '<div id="passosBox"></div>' +
     '<div class="row"><button class="btn primary" id="modal_fechar">Entendi</button></div></div>';
   document.body.appendChild(el);
+
+  const pintar = qual => {
+    document.getElementById('passosBox').innerHTML =
+      '<ol class="passos">' + passosDoSistema(qual).map(p => '<li>' + p + '</li>').join('') + '</ol>';
+    document.querySelectorAll('#segInst button').forEach(b =>
+      b.classList.toggle('on', b.dataset.inst === qual));
+  };
+  pintar(lista[0]);
+  document.querySelectorAll('#segInst button').forEach(b => {
+    b.onclick = () => pintar(b.dataset.inst);
+  });
   const f = document.getElementById('modal_fechar');
   if (f) f.onclick = fecharModal;
 }
@@ -3065,6 +3105,7 @@ function atualizarBotoesInstalar(){
   document.querySelectorAll('[data-instalar]').forEach(b => {
     b.style.display = mostrando ? '' : 'none';
     b.textContent = rotuloInstalar();
+    b.title = mostrando ? ('Instalar o CDP no ' + nomeSistema()) : 'App já instalado neste aparelho';
   });
 }
 
