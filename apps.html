@@ -198,7 +198,7 @@ tr.fat-linha:active{background:var(--bg2)}
 <nav id="tabs"></nav>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '2.0.1';
+const APP_VERSION = '2.0.2';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -2094,7 +2094,7 @@ function render(){
   if (ui.tab === 'lancar') v.innerHTML = viewLancar();
   else if (ui.tab === 'historico') v.innerHTML = viewHistorico();
   else if (ui.tab === 'faturas') v.innerHTML = viewFaturas();
-  else if (ui.tab === 'relatorios') v.innerHTML = viewRelatorios();
+  else if (ui.tab === 'relatorios') v.innerHTML = viewRelatorios() + (ui.rep.consulta ? viewConsultas() : '');
   else v.innerHTML = viewCadastros();
   afterRender();
 }
@@ -2103,7 +2103,7 @@ function afterRender(){
   if (ui.tab === 'lancar') atualizaPreview();
   if (ui.tab === 'historico') drawHistorico();
   if (ui.tab === 'faturas') drawFaturas();
-  if (ui.tab === 'relatorios') drawRelatorios();
+  if (ui.tab === 'relatorios') { drawRelatorios(); if (ui.rep.consulta) drawConsultas(); }
 }
 
 function go(tab, extra){
