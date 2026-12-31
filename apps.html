@@ -228,6 +228,17 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 .chip.on{background:rgba(90,190,140,.16);border-color:var(--accent2);color:var(--accent2)}
 .chip.limpar{opacity:.75;font-weight:500}
 .chip:active{transform:scale(.97)}
+
+/* ---------- subtipos em árvore ---------- */
+.grupo-centro{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px;background:var(--bg2)}
+.titulo-centro{font-weight:700;font-size:13.5px;margin-bottom:6px;color:var(--accent)}
+.linha-sub{display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:7px 0;border-top:1px dashed var(--line)}
+.linha-sub:first-of-type{border-top:0}
+.linha-sub.filho{padding-left:18px}
+.linha-sub.em-edicao{background:rgba(90,190,140,.08);border-radius:8px}
+.nome-sub{font-size:13.5px}
+.nome-sub .mini{font-weight:400}
 </style>
 </head>
 <body>
@@ -244,7 +255,7 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 <div class="versao-barra" id="versaoBarra">CDP v—</div>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '2.1.1';
+const APP_VERSION = '2.2.0';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -334,7 +345,8 @@ const SB_PADRAO = {
    cartoes  : Cartões de crédito (fechamento, vencimento)
    lancamentos: um registro por parcela
    ============================================================ */
-const CENTROS_PADRAO = ['Frank', 'Clara', 'Filhos', 'Sogros', 'Casa', 'Veículos'];
+const CENTROS_PADRAO = ['Frank', 'Clara', 'Filhos', 'Pais', 'Icavel', 'Assisvel',
+                        'Auto Posto Icavel', 'Construção Clínica'];
 const RESPONSAVEIS_PADRAO = ['Frank', 'Clara', 'Filhos', 'Sogros'];
 
 const FORMAS_PADRAO = [
@@ -364,11 +376,8 @@ function defaultDB(){
   /* responsável = quem fez a despesa; começa com as pessoas da família */
   base.responsaveis = RESPONSAVEIS_PADRAO.map((n, i) => ({ id: 'r_pad' + i, nome: n }));
   base.formas  = FORMAS_PADRAO.map((f, i) => ({ id: 'f_' + i, nome: f.nome, credito: !!f.credito, debito: !!f.debito }));
-  TIPOS_PADRAO.forEach((t, i) => {
-    const tId = 't_' + i;
-    base.tipos.push({ id: tId, nome: t.nome });
-    t.subs.forEach((s, j) => base.subtipos.push({ id: 's_' + i + '_' + j, nome: s, tipoId: tId }));
-  });
+  /* subtipos e sub-subtipos são cadastrados pelo usuário, dentro de cada centro:
+     a base nova começa sem nenhum, para não impor uma classificação errada */
   return base;
 }
 
@@ -399,7 +408,30 @@ function migrate(o){
       });
     }
   }
-  o.subtipos.forEach(s => { if (!s.tipoId && o.tipos[0]) s.tipoId = o.tipos[0].id; });
+  /* base antiga: subtipo pertencia a um TIPO. No modelo novo ele pertence a um
+     CENTRO. Os antigos viram um subtipo chamado "Geral" em cada centro, e os
+     nomes ficam como sub-subtipos, para não perder nada do que já existe. */
+  const subsAntigos = o.subtipos.slice();
+  const precisaMigrar = subsAntigos.length && subsAntigos.some(s => !s.centroId);
+  if (precisaMigrar) {
+    const porCentro = {};
+    o.centros.forEach(ct => {
+      const geral = { id: 's_geral_' + ct.id, nome: 'Geral', centroId: ct.id, paiId: '' };
+      o.subtipos.push(geral);
+      porCentro[ct.id] = geral.id;
+    });
+    subsAntigos.forEach((s, i) => {
+      const alvo = o.centros[i % Math.max(1, o.centros.length)];
+      if (alvo) {
+        s.centroId = alvo.id;
+        s.paiId = porCentro[alvo.id];
+      }
+    });
+  }
+  o.subtipos.forEach(s => {
+    if (!s.centroId) s.centroId = o.centros[0] ? o.centros[0].id : '';
+    if (s.paiId === undefined) s.paiId = '';
+  });
 
   /* base antiga tinha "formas" com nomes diferentes: garante as cinco pedidas */
   if (!o.formas.length) o.formas = d.formas;
@@ -434,14 +466,48 @@ function migrate(o){
 function byId(arr, id){ return (arr || []).filter(x => x && x.id === id)[0] || null; }
 function userName(id){ const u = byId(db.users, id); return u ? u.nome : '—'; }
 function centroName(id){ const c = byId(db.centros, id); return c ? c.nome : '—'; }
-function tipoName(id){ const t = byId(db.tipos, id); return t ? t.nome : '—'; }
+function tipoName(id){ const t = byId(db.tipos || [], id); return t ? t.nome : '—'; }
 function subtipoName(id){ const s = byId(db.subtipos, id); return s ? s.nome : '—'; }
 function respName(id){ const r = byId(db.responsaveis || [], id); return r ? r.nome : '—'; }
 function formaName(id){ const f = byId(db.formas, id); return f ? f.nome : '—'; }
 function cartaoName(id){ const c = byId(db.cartoes, id); return c ? c.nome : '—'; }
 function currentUser(){ return (db && db.config && db.config.currentUser) || (db && db.users[0] ? db.users[0].id : ''); }
-function subtiposDoTipo(tipoId){ return db.subtipos.filter(s => s.tipoId === tipoId); }
-function tipoDoSubtipo(subId){ const s = byId(db.subtipos, subId); return s ? s.tipoId : ''; }
+/* ------------------------------------------------------------
+   HIERARQUIA:  Centro de Custo  →  Subtipo  →  Sub-subtipo
+   Cada subtipo pertence a um centro (centroId) e pode ter
+   sub-subtipos (paiId aponta para o subtipo de cima).
+   ------------------------------------------------------------ */
+function subtiposDoCentro(centroId){
+  return (db.subtipos || []).filter(s => s.centroId === centroId && !s.paiId);
+}
+function subsDoSubtipo(paiId){
+  return (db.subtipos || []).filter(s => s.paiId === paiId);
+}
+function subtipoPorId(id){ return byId(db.subtipos || [], id); }
+/* nome completo: "Energia › Conta de luz" */
+function caminhoSubtipo(id){
+  const s = subtipoPorId(id);
+  if (!s) return '';
+  if (s.paiId) {
+    const pai = subtipoPorId(s.paiId);
+    return pai ? (pai.nome + ' › ' + s.nome) : s.nome;
+  }
+  return s.nome;
+}
+function centroDoSubtipo(id){
+  let s = subtipoPorId(id);
+  while (s) {
+    if (s.centroId) return s.centroId;
+    s = s.paiId ? subtipoPorId(s.paiId) : null;
+  }
+  return '';
+}
+/* quantos lançamentos usam o subtipo (contando os sub-subtipos) */
+function usosDoSubtipo(id){
+  const filhos = subsDoSubtipo(id).map(f => f.id);
+  const todos = [id].concat(filhos);
+  return db.lancamentos.filter(l => l.subtipoId && todos.indexOf(l.subtipoId) >= 0).length;
+}
 
 function mark(x){ x.updatedAt = new Date().toISOString(); return x; }
 
@@ -998,7 +1064,7 @@ function ligarTelasLock(){
 function viewCadastros(){
   const sec = ui.cad || 'centros';
   const nav = [
-    ['centros','Centros'], ['responsaveis','Responsáveis'], ['tipos','Tipos'], ['subtipos','Subtipos'],
+    ['centros','Centros'], ['subtipos','Subtipos'], ['responsaveis','Responsáveis'],
     ['formas','Formas'], ['cartoes','Cartões'], ['usuarios','Usuários'], ['ajustes','Ajustes']
   ];
   let body = '';
@@ -1141,47 +1207,125 @@ function listaTipos(){
   return h + '</tbody></table>';
 }
 
-/* ---------- subtipo ---------- */
+/* ---------- subtipos e sub-subtipos, dentro de cada centro ---------- */
 function cadSubtipos(){
-  const tiposOpt = db.tipos.length
-    ? selectOpts(db.tipos.map(t => [t.id, t.nome]), ui.subTipo || (db.tipos[0] && db.tipos[0].id))
-    : '';
+  const centros = db.centros;
+  if (!centros.length) {
+    return '<div class="card"><b>Subtipos</b><div class="hint">Cadastre um centro de custo primeiro.</div></div>';
+  }
+  const centroSel = ui.subCentro || centros[0].id;
+  const centroExiste = centros.some(x => x.id === centroSel);
+  const paiSel = ui.subPai || '';
+  const subs = subtiposDoCentro(centroExiste ? centroSel : centros[0].id);
+  const ed = ui.cadEdit && ui.cadEdit.kind === 'subtipos' ? subtipoPorId(ui.cadEdit.id) : null;
+
+  /* onde pode entrar: no centro (é um subtipo) ou dentro de um subtipo (sub-subtipo) */
+  const opcoesPai = '<option value="">— como subtipo do centro —</option>' +
+    subs.map(s => '<option value="' + s.id + '"' + (paiSel === s.id ? ' selected' : '') + '>' +
+      'dentro de: ' + esc(s.nome) + '</option>').join('');
+
   return `
-  <div class="card">
-    <b>Subtipo de despesa</b>
-    <div class="hint">O detalhe dentro do tipo: Supermercado (em Alimentação), Luz (em Moradia), Combustível (em Transporte).</div>
-    ${db.tipos.length ? `
+  <div class="card${ed ? ' editando' : ''}">
+    <b>${ed ? 'Alterar' : 'Novo'} subtipo</b>
+    <div class="hint">O <b>subtipo</b> fica dentro do centro de custo. O <b>sub-subtipo</b> fica dentro de um subtipo —
+      por exemplo: centro <b>Casa</b> → subtipo <b>Energia</b> → sub-subtipo <b>Conta de luz</b>.</div>
     <div class="grid2">
-      <label>Tipo<select id="s_tipo">${tiposOpt}</select></label>
-      <label>Nome<input id="s_nome" placeholder="Ex.: Supermercado"></label>
+      <label>Centro de custo
+        <select id="s_centro">${selectOpts(centros.map(c => [c.id, c.nome]),
+          ed ? ed.centroId : (centroExiste ? centroSel : centros[0].id))}</select>
+      </label>
+      <label>Fica
+        <select id="s_pai">${ed
+          ? ('<option value="">— como subtipo do centro —</option>' +
+             (ed.centroId ? subtiposDoCentro(ed.centroId).filter(x => x.id !== ed.id)
+               .map(x => '<option value="' + x.id + '"' + (ed.paiId === x.id ? ' selected' : '') + '>' +
+                 'dentro de: ' + esc(x.nome) + '</option>').join('') : ''))
+          : opcoesPai}</select>
+      </label>
     </div>
-    <button class="btn primary" id="addSubtipo">Adicionar subtipo</button>` :
-    '<div class="hint err">Cadastre um tipo primeiro.</div>'}
+    <label>Nome<input id="s_nome" placeholder="Ex.: Energia" value="${esc(ed ? ed.nome : '')}" autocomplete="off"></label>
+    <div class="row">
+      <button class="btn primary" id="${ed ? 'salvarSub' : 'addSubtipo'}">${ed ? 'Salvar alteração' : 'Adicionar'}</button>
+      ${ed ? '<button class="btn" id="cancelarSub">Cancelar</button>' : ''}
+    </div>
   </div>
-  <div class="card">${listaSubtipos()}</div>`;
+  <div class="card">
+    <b>Como está cadastrado</b>
+    ${listaSubtipos()}
+  </div>`;
 }
 
 function listaSubtipos(){
   if (!db.subtipos.length) return '<div class="empty">Nenhum subtipo cadastrado.</div>';
-  let h = '<table class="tbl"><tbody>';
-  const porTipo = {};
-  db.subtipos.forEach(s => {
-    const k = s.tipoId || '';
-    if (!porTipo[k]) porTipo[k] = [];
-    porTipo[k].push(s);
+  let h = '';
+  db.centros.forEach(c => {
+    const subs = subtiposDoCentro(c.id);
+    h += '<div class="grupo-centro">' +
+      '<div class="titulo-centro">' + esc(c.nome) + '</div>' +
+      (subs.length ? subs.map(s => subLinha(s, false)).join('')
+                   : '<div class="mini muted" style="padding:6px 0">Nenhum subtipo neste centro.</div>') +
+      '</div>';
   });
-  db.tipos.forEach(t => {
-    const subs = porTipo[t.id] || [];
-    if (!subs.length) return;
-    h += '<tr><td colspan="2" class="mini muted" style="padding-top:10px"><b>' + esc(t.nome) + '</b></td></tr>';
-    subs.forEach(s => {
-      const n = db.lancamentos.filter(l => l.subtipoId === s.id).length;
-      h += '<tr><td>' + esc(s.nome) + '<div class="mini muted">' + n + ' lançamentos</div></td>' +
-        '<td class="r nowrap"><button class="btn xs" data-editar="subtipos:' + s.id + '">✎</button>' +
-        '<button class="btn xs danger" data-remover="subtipos:' + s.id + '">✕</button></td></tr>';
-    });
-  });
-  return h + '</tbody></table>';
+  return h;
+}
+
+function subLinha(s, filho){
+  const filhos = subsDoSubtipo(s.id);
+  const n = db.lancamentos.filter(l => l.subtipoId === s.id).length;
+  const emEdicao = ui.cadEdit && ui.cadEdit.kind === 'subtipos' && ui.cadEdit.id === s.id;
+  let h = '<div class="linha-sub' + (filho ? ' filho' : '') + (emEdicao ? ' em-edicao' : '') + '">' +
+    '<div class="nome-sub">' + (filho ? '└ ' : '') + esc(s.nome) +
+      '<span class="mini muted">' + (n ? ' · ' + n + ' lançamento' + (n > 1 ? 's' : '') : '') + '</span>' +
+      (usosDoSubtipo(s.id) ? '' : '<span class="mini ok"> · livre</span>') +
+    '</div>' +
+    '<div class="acoes">' +
+      '<button class="btn xs" data-editar="subtipos:' + s.id + '">✎</button>' +
+      (usosDoSubtipo(s.id)
+        ? '<button class="btn xs" disabled data-bloqueadosub="' + s.id + '">🔒</button>'
+        : '<button class="btn xs danger" data-remover="subtipos:' + s.id + '">✕</button>') +
+    '</div></div>';
+  if (filhos.length) h += filhos.map(f => subLinha(f, true)).join('');
+  return h;
+}
+
+function salvarSubtipo(){
+  const nome = ($('#s_nome').value || '').trim();
+  const centroId = $('#s_centro').value;
+  const paiId = $('#s_pai').value;
+  if (!nome) return toast('Informe o nome.', 'err');
+  if (!centroId) return toast('Escolha o centro de custo.', 'err');
+
+  const ed = ui.cadEdit && ui.cadEdit.kind === 'subtipos' ? subtipoPorId(ui.cadEdit.id) : null;
+  /* não deixa um subtipo virar sub-subtipo dele mesmo */
+  if (ed && paiId === ed.id) return toast('Um subtipo não pode ficar dentro dele mesmo.', 'err');
+  const repetido = db.subtipos.some(x =>
+    x.id !== (ed ? ed.id : '') && x.centroId === centroId && (x.paiId || '') === paiId &&
+    String(x.nome || '').trim().toLowerCase() === nome.toLowerCase());
+  if (repetido) return toast('Já existe um item com esse nome neste lugar.', 'err');
+
+  if (ed) {
+    ed.nome = nome; ed.centroId = centroId; ed.paiId = paiId || '';
+    mark(ed); ui.cadEdit = null; saveLocal(); pushCloud(); toast('Subitem alterado.');
+  } else {
+    db.subtipos.push(mark({ id: uid('s'), nome: nome, centroId: centroId, paiId: paiId || '' }));
+    saveLocal(); pushCloud(); toast(paiId ? 'Sub-subtipo criado.' : 'Subtipo criado.');
+  }
+  ui.subCentro = centroId; ui.subPai = paiId || '';
+  render();
+}
+
+function excluirSubtipo(id){
+  const s = subtipoPorId(id);
+  if (!s) return;
+  if (usosDoSubtipo(id)) return toast('Não dá para excluir: há lançamentos usando este item.', 'err');
+  const filhos = subsDoSubtipo(id);
+  if (!confirmar('Excluir "' + s.nome + '"?' + (filhos.length ? '\n\nOs ' + filhos.length + ' itens dentro dele também saem.' : ''))) return;
+  db.deleted = db.deleted || [];
+  db.deleted.push({ id: id, ts: new Date().toISOString() });
+  filhos.forEach(f => { db.deleted.push({ id: f.id, ts: new Date().toISOString() }); });
+  db.subtipos = db.subtipos.filter(x => x.id !== id && x.paiId !== id);
+  if (ui.cadEdit && ui.cadEdit.id === id) ui.cadEdit = null;
+  saveLocal(); pushCloud(); toast('Removido.'); render();
 }
 
 /* ---------- forma de pagamento ---------- */
@@ -1404,8 +1548,10 @@ function viewLancar(){
   const F = ui.form || {};
   const forma = byId(db.formas, F.formaId || '');
   const ehCredito = !!(forma && forma.credito);
-  const tipoId = F.tipoId || '';
-  const subs = tipoId ? subtiposDoTipo(tipoId) : db.subtipos;
+  /* subtipos do centro escolhido; o sub-subtipo depende do subtipo */
+  const centroId = F.centroId || '';
+  const subs = centroId ? subtiposDoCentro(centroId) : [];
+  const filhos = F.subtipoId ? subsDoSubtipo(F.subtipoId) : [];
   const parcelado = F.parcelado === true;
 
   const cartaoOpt = db.cartoes.length
@@ -1446,11 +1592,16 @@ function viewLancar(){
     </div>
 
     <div class="grid2">
-      <label>Tipo
-        <select id="f_tipo">${opt(db.tipos, tipoId, t => t.nome, '—')}</select>
+      <label>Subtipo <span class="hint">(do centro)</span>
+        <select id="f_subtipo">${subs.length
+          ? opt(subs, F.subtipoId || '', s => s.nome, '—')
+          : '<option value="">— cadastre em Cadastros → Subtipos —</option>'}</select>
       </label>
-      <label>Subtipo
-        <select id="f_subtipo">${opt(subs, F.subtipoId || '', s => s.nome, '—')}</select>
+      <label>Sub-subtipo
+        <select id="f_sub2"${filhos.length ? '' : ' disabled'}>
+          ${filhos.length ? opt(filhos, F.sub2Id || '', s => s.nome, '—')
+            : '<option value="">—</option>'}
+        </select>
       </label>
     </div>
 
@@ -1525,8 +1676,8 @@ function formValues(){
     responsavelId: $('#f_resp') ? $('#f_resp').value : '',
     centroId: $('#f_centro').value,
     formaId: $('#f_forma').value,
-    tipoId: $('#f_tipo').value,
     subtipoId: $('#f_subtipo').value,
+    sub2Id: $('#f_sub2') ? $('#f_sub2').value : '',
     cartaoId: $('#f_cartao') ? $('#f_cartao').value : '',
     parcelado: !!parcOn,
     parcelas: ($('#f_parc') ? num($('#f_parc').value) : 1) || 1,
@@ -1570,7 +1721,8 @@ function salvarLancamento(){
   if (credito && !f.cartaoId && db.cartoes.length) return toast('Escolha o cartão.', 'err');
 
   const agora = new Date().toISOString();
-  const tipoId = f.tipoId || tipoDoSubtipo(f.subtipoId);
+  /* o detalhe final é o sub-subtipo, quando existe */
+  const detalheId = f.sub2Id || f.subtipoId;
 
   /* edição: altera só o registro escolhido */
   if (ui.form.editing) {
@@ -1585,8 +1737,9 @@ function salvarLancamento(){
       l.responsavelId = f.responsavelId;
       l.centroId = f.centroId;
       l.formaId = f.formaId;
-      l.tipoId = tipoId;
       l.subtipoId = f.subtipoId;
+      l.sub2Id = f.sub2Id || '';
+      l.detalheId = detalheId;
       l.cartaoId = credito ? f.cartaoId : '';
       l.competencia = credito ? competenciaCartao(f.data, f.cartaoId) : mkOf(f.data);
       l.obs = f.obs;
@@ -1623,7 +1776,7 @@ function salvarLancamento(){
         dataLancamento: agora, dataDespesa: f.data, data: f.data,
         valor: v, descricao: f.descricao,
         responsavelId: f.responsavelId,
-        centroId: f.centroId, formaId: f.formaId, tipoId: tipoId, subtipoId: f.subtipoId,
+        centroId: f.centroId, formaId: f.formaId, subtipoId: f.subtipoId, sub2Id: f.sub2Id || '', detalheId: detalheId,
         cartaoId: f.cartaoId, competencia: addMonths(mk, i - 1),
         parcela: i + '/' + n, totalCompra: total, comJuros: !!f.comJuros,
         obs: f.obs, criadoEm: agora, updatedAt: agora
@@ -1641,7 +1794,7 @@ function salvarLancamento(){
     dataLancamento: agora, dataDespesa: f.data, data: f.data,
     valor: f.valor, descricao: f.descricao,
     responsavelId: f.responsavelId,
-    centroId: f.centroId, formaId: f.formaId, tipoId: tipoId, subtipoId: f.subtipoId,
+    centroId: f.centroId, formaId: f.formaId, subtipoId: f.subtipoId, sub2Id: f.sub2Id || '', detalheId: detalheId,
     cartaoId: credito ? f.cartaoId : '', competencia: mk, parcela: '',
     obs: f.obs, criadoEm: agora, updatedAt: agora
   });
@@ -1784,7 +1937,7 @@ function viewHistorico(){
 
     <div class="grid2">
       <label>Centro de custo<select id="fl_centro">${opt(db.centros, f.centro, c => c.nome, 'Todos')}</select></label>
-      <label>Tipo<select id="fl_tipo">${opt(db.tipos, f.tipo, t => t.nome, 'Todos')}</select></label>
+      <label>Subtipo<select id="fl_subtipo">${opt(db.subtipos, f.subtipo, s => caminhoSubtipo(s.id), 'Todos')}</select></label>
     </div>
     <div class="grid2">
       <label>Forma de pagamento<select id="fl_forma">${opt(db.formas, f.forma, x => x.nome, 'Todas')}</select></label>
@@ -1804,7 +1957,7 @@ function lerFiltrosHist(){
   return {
     ini: $('#fl_ini').value, fim: $('#fl_fim').value,
     resp: f.resp || [],
-    centro: $('#fl_centro').value, tipo: $('#fl_tipo').value,
+    centro: $('#fl_centro').value, subtipo: $('#fl_subtipo').value,
     forma: $('#fl_forma').value, cartao: $('#fl_cartao').value,
     q: ($('#fl_q').value || '').trim()
   };
@@ -1825,8 +1978,7 @@ function filtrar(f){
     if (ref < ri || ref > rf) return false;
     if (resps.length && resps.indexOf(l.responsavelId) < 0) return false;
     if (f.centro && l.centroId !== f.centro) return false;
-    if (f.tipo && l.tipoId !== f.tipo && tipoDoSubtipo(l.subtipoId) !== f.tipo) return false;
-    if (f.subtipo && l.subtipoId !== f.subtipo) return false;
+    if (f.subtipo && l.subtipoId !== f.subtipo && l.sub2Id !== f.subtipo) return false;
     if (f.forma && l.formaId !== f.forma) return false;
     if (f.cartao && l.cartaoId !== f.cartao) return false;
     if (f.tipoReg && l.tipo !== f.tipoReg) return false;
@@ -1851,7 +2003,7 @@ function drawHistorico(){
   /* totais por responsável, por centro e por tipo */
   const porResp = agrupar(lista, l => l.responsavelId ? respName(l.responsavelId) : 'Sem responsável');
   const porCentro = agrupar(lista, l => centroName(l.centroId));
-  const porTipo = agrupar(lista, l => tipoName(l.tipoId || tipoDoSubtipo(l.subtipoId)));
+  const porTipo = agrupar(lista, l => l.subtipoId ? caminhoSubtipo(l.subtipoId) : '—');
 
   el.innerHTML = `
   <div class="kpis">
@@ -1865,7 +2017,7 @@ function drawHistorico(){
       <button data-haba="lista" class="${aba === 'lista' ? 'on' : ''}">Lançamentos</button>
       <button data-haba="resp" class="${aba === 'resp' ? 'on' : ''}">Por responsável</button>
       <button data-haba="centro" class="${aba === 'centro' ? 'on' : ''}">Por centro</button>
-      <button data-haba="tipo" class="${aba === 'tipo' ? 'on' : ''}">Por tipo</button>
+      <button data-haba="tipo" class="${aba === 'tipo' ? 'on' : ''}">Por subtipo</button>
     </div>
     <div class="row between">
       <span class="mini muted">${aba === 'lista' ? 'todos os lançamentos do filtro' : 'totais do filtro'}</span>
@@ -1880,7 +2032,7 @@ function drawHistorico(){
 function corpoHistorico(aba, lista, total, porResp, porCentro, porTipo){
   if (aba === 'resp') return tabelaTotais('Responsável', porResp, total);
   if (aba === 'centro') return tabelaTotais('Centro de custo', porCentro, total);
-  if (aba === 'tipo') return tabelaTotais('Tipo de despesa', porTipo, total);
+  if (aba === 'tipo') return tabelaTotais('Subtipo', porTipo, total);
   return tabelaLanc(lista, false, true);
 }
 
@@ -1927,8 +2079,8 @@ function tabelaLanc(list, compact, comAcoes){
     const det = [];
     if (l.responsavelId) det.push('👤 ' + respName(l.responsavelId));
     det.push(centroName(l.centroId));
-    if (l.tipoId) det.push(tipoName(l.tipoId));
-    if (l.subtipoId) det.push(subtipoName(l.subtipoId));
+    if (l.subtipoId) det.push(caminhoSubtipo(l.subtipoId));
+    else if (l.sub2Id) det.push(caminhoSubtipo(l.sub2Id));
     let linha2 = det.filter(Boolean).join(' · ');
     if (l.parcela) linha2 += ' · ' + l.parcela;
     if (cred && l.cartaoId) linha2 += ' · ' + cartaoName(l.cartaoId);
@@ -2176,7 +2328,7 @@ function viewRelatorios(){
       <button data-aba="resp" class="${aba === 'resp' ? 'on' : ''}">Por responsável</button>
       <button data-aba="forma" class="${aba === 'forma' ? 'on' : ''}">Por forma</button>
       <button data-aba="centro" class="${aba === 'centro' ? 'on' : ''}">Por centro</button>
-      <button data-aba="tipo" class="${aba === 'tipo' ? 'on' : ''}">Por tipo</button>
+      <button data-aba="tipo" class="${aba === 'tipo' ? 'on' : ''}">Por subtipo</button>
       <button data-aba="mes" class="${aba === 'mes' ? 'on' : ''}">Evolução</button>
       <button data-aba="consultas" class="${aba === 'consultas' ? 'on' : ''}">Consultas</button>
     </div>
@@ -2227,9 +2379,9 @@ function drawRelatorios(){
     tituloZap = 'Despesas por centro';
     linhasZap = g.map(x => x.nome + ': ' + money(x.valor));
   } else if (aba === 'tipo') {
-    const g = grupo(l => tipoName(l.tipoId || tipoDoSubtipo(l.subtipoId)));
-    tabela = tabelaSimples('Tipo de despesa', g, total);
-    tituloZap = 'Despesas por tipo';
+    const g = grupo(l => l.subtipoId ? caminhoSubtipo(l.subtipoId) : '—');
+    tabela = tabelaSimples('Subtipo', g, total);
+    tituloZap = 'Despesas por subtipo';
     linhasZap = g.map(x => x.nome + ': ' + money(x.valor));
   } else {
     const mks = monthsBetween(r.ini, r.fim);
@@ -2646,6 +2798,7 @@ function onClickHandler(ev){
   }
   if (b.dataset.editar) {
     const p = b.dataset.editar.split(':');
+    if (p[0] === 'subtipos') { ui.cadEdit = { kind: 'subtipos', id: p[1] }; render(); window.scrollTo(0, 0); return; }
     if (p[0] === 'centros' || p[0] === 'responsaveis') {
       ui.cadEdit = { kind: p[0], id: p[1] }; render(); window.scrollTo(0, 0); return;
     }
@@ -2655,7 +2808,12 @@ function onClickHandler(ev){
     const p = b.dataset.remover.split(':');
     if (p[0] === 'centros') { excluirCentro(p[1]); return; }
     if (p[0] === 'responsaveis') { excluirResponsavel(p[1]); return; }
+    if (p[0] === 'subtipos') { excluirSubtipo(p[1]); return; }
     removerCadastro(p[0], p[1]); return;
+  }
+  if (b.dataset.bloqueadosub) {
+    const n = usosDoSubtipo(b.dataset.bloqueadosub);
+    return toast('Este item tem ' + n + ' lançamento(s). Exclua ou transfira antes.', 'err');
   }
   if (b.dataset.bloqueadoresp) {
     const r = byId(db.responsaveis || [], b.dataset.bloqueadoresp);
@@ -2676,7 +2834,8 @@ function onClickHandler(ev){
       data: l.dataDespesa,
       valor: String(l.valor).replace('.', ','),
       descricao: l.descricao,
-      responsavelId: l.responsavelId || '', centroId: l.centroId, formaId: l.formaId, tipoId: l.tipoId, subtipoId: l.subtipoId,
+      responsavelId: l.responsavelId || '', centroId: l.centroId, formaId: l.formaId,
+      subtipoId: l.subtipoId, sub2Id: l.sub2Id || '',
       cartaoId: l.cartaoId, obs: l.obs
     };
     go('lancar');
@@ -2739,14 +2898,8 @@ function onClickHandler(ev){
     db.tipos.push(mark({ id: uid('t'), nome: n }));
     saveLocal(); pushCloud(); render(); toast('Tipo criado.'); return;
   }
-  if (id === 'addSubtipo') {
-    const n = $('#s_nome').value.trim();
-    const t = $('#s_tipo').value;
-    if (!n) return toast('Informe o nome.', 'err');
-    if (!t) return toast('Escolha o tipo.', 'err');
-    db.subtipos.push(mark({ id: uid('s'), nome: n, tipoId: t }));
-    saveLocal(); pushCloud(); render(); toast('Subtipo criado.'); return;
-  }
+  if (id === 'addSubtipo' || id === 'salvarSub') { salvarSubtipo(); return; }
+  if (id === 'cancelarSub') { ui.cadEdit = null; render(); return; }
   if (id === 'addForma') {
     const n = $('#fo_nome').value.trim();
     if (!n) return toast('Informe o nome.', 'err');
@@ -2825,8 +2978,8 @@ function onClickHandler(ev){
       titulo = 'Despesas por centro de custo';
       linhas = agrupar(lista, l => centroName(l.centroId)).map(g => g.nome + ': ' + money(g.valor) + ' (' + g.qtd + ')');
     } else if (aba === 'tipo') {
-      titulo = 'Despesas por tipo';
-      linhas = agrupar(lista, l => tipoName(l.tipoId || tipoDoSubtipo(l.subtipoId)))
+      titulo = 'Despesas por subtipo';
+      linhas = agrupar(lista, l => l.subtipoId ? caminhoSubtipo(l.subtipoId) : '—')
         .map(g => g.nome + ': ' + money(g.valor) + ' (' + g.qtd + ')');
     } else {
       linhas = lista.slice(0, 80).map(l =>
@@ -2873,6 +3026,19 @@ function onInputHandler(ev){
   if (['f_data','f_valor','f_desc','f_resp','f_centro','f_subtipo','f_cartao','f_obs','f_parcvalor','f_total'].indexOf(t.id) >= 0) {
     salvarFormAtual();
   }
+  if (t.id === 's_centro') {
+    ui.subCentro = t.value;
+    ui.subPai = '';
+    const sel = $('#s_pai');
+    const subs = subtiposDoCentro(t.value);
+    if (sel) {
+      sel.innerHTML = '<option value="">— como subtipo do centro —</option>' +
+        subs.map(s => '<option value="' + s.id + '">dentro de: ' + esc(s.nome) + '</option>').join('');
+      sel.value = '';
+    }
+    return;
+  }
+  if (t.id === 's_pai') { ui.subPai = t.value; return; }
   if (t.id === 'f_forma') {
     const forma = byId(db.formas, t.value);
     const cred = !!(forma && forma.credito);
@@ -2883,12 +3049,26 @@ function onInputHandler(ev){
     atualizaPreview();
     return;
   }
-  if (t.id === 'f_tipo') {
-    const subs = t.value ? subtiposDoTipo(t.value) : db.subtipos;
-    const sel = $('#f_subtipo');
+  if (t.id === 'f_centro') {
+    /* trocar o centro troca a lista de subtipos dele */
+    salvarFormAtual();
+    ui.form.centroId = t.value;
+    ui.form.subtipoId = '';
+    ui.form.sub2Id = '';
+    render();
+    return;
+  }
+  if (t.id === 'f_subtipo') {
+    salvarFormAtual();
+    ui.form.subtipoId = t.value;
+    ui.form.sub2Id = '';
+    const filhos = subsDoSubtipo(t.value);
+    const sel = $('#f_sub2');
     if (sel) {
-      sel.innerHTML = '<option value="">—</option>' +
-        subs.map(s => '<option value="' + s.id + '">' + esc(s.nome) + '</option>').join('');
+      sel.disabled = !filhos.length;
+      sel.innerHTML = filhos.length
+        ? '<option value="">—</option>' + filhos.map(s => '<option value="' + s.id + '">' + esc(s.nome) + '</option>').join('')
+        : '<option value="">—</option>';
     }
     return;
   }
