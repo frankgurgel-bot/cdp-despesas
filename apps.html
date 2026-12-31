@@ -220,6 +220,14 @@ tr.em-edicao td{background:rgba(90,190,140,.07)}
 .mini.trava{color:#f5c76b;margin-top:2px}
 button[disabled]{opacity:.5;cursor:not-allowed}
 .btn.xs.danger{border-color:#7a3340;color:#ff9d9d}
+
+/* ---------- histórico: chips de responsável ---------- */
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 10px}
+.chip{background:var(--bg2);border:1px solid var(--line);color:var(--muted);border-radius:999px;
+  padding:7px 13px;font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit}
+.chip.on{background:rgba(90,190,140,.16);border-color:var(--accent2);color:var(--accent2)}
+.chip.limpar{opacity:.75;font-weight:500}
+.chip:active{transform:scale(.97)}
 </style>
 </head>
 <body>
@@ -236,7 +244,7 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 <div class="versao-barra" id="versaoBarra">CDP v—</div>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '2.0.6';
+const APP_VERSION = '2.1.0';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -291,6 +299,7 @@ function presetRange(kind){
     return { ini: yy+'-'+pad2(mm)+'-01', fim: yy+'-'+pad2(mm)+'-'+pad2(daysInMonth(yy,mm)) };
   }
   if (kind === 'ano') return { ini: y+'-01-01', fim: y+'-12-31' };
+  if (kind === 'anoanterior') return { ini: (y-1)+'-01-01', fim: (y-1)+'-12-31' };
   if (kind === '90'){ const d = new Date(); d.setDate(d.getDate()-89); return { ini: ymd(d), fim: todayISO() }; }
   if (kind === '12m'){ const d = new Date(y, m-11, 1); return { ini: ymd(d), fim: y+'-'+pad2(m)+'-'+pad2(daysInMonth(y,m)) }; }
   if (kind === 'prox12'){ const d = new Date(y, m, 1); return { ini: ymd(d), fim: ymd(new Date(y, m+12, 0)) }; }
@@ -306,7 +315,7 @@ let ui = { tab: 'lancar', form: {}, hist: {}, rep: {}, cad: 'centros', fat: {}, 
 let cfg = { cloudUrl: '', token: '', lastSync: null, mode: 'local', provider: '', sbUrl: '', sbKey: '' };
 let MODAL_USER = null;
 let toastT = null;
-const COLS = ['users', 'centros', 'tipos', 'subtipos', 'formas', 'cartoes', 'lancamentos'];
+const COLS = ['users', 'responsaveis', 'centros', 'tipos', 'subtipos', 'formas', 'cartoes', 'lancamentos'];
 
 const SB_PADRAO = {
   provider: 'supabase',
@@ -326,6 +335,7 @@ const SB_PADRAO = {
    lancamentos: um registro por parcela
    ============================================================ */
 const CENTROS_PADRAO = ['Frank', 'Clara', 'Filhos', 'Sogros', 'Casa', 'Veículos'];
+const RESPONSAVEIS_PADRAO = ['Frank', 'Clara', 'Filhos', 'Sogros'];
 
 const FORMAS_PADRAO = [
   { nome: 'Cartão de Crédito', credito: true },
@@ -347,10 +357,12 @@ const TIPOS_PADRAO = [
 ];
 
 function defaultDB(){
-  const base = { version: 2, updatedAt: null, users: [], centros: [], tipos: [], subtipos: [],
-                 formas: [], cartoes: [], lancamentos: [], faturasPago: {}, deleted: [],
-                 config: { currentUser: '' } };
+  const base = { version: 2, updatedAt: null, users: [], responsaveis: [], centros: [], tipos: [],
+                 subtipos: [], formas: [], cartoes: [], lancamentos: [], faturasPago: {},
+                 deleted: [], config: { currentUser: '' } };
   base.centros = CENTROS_PADRAO.map((n, i) => ({ id: 'c_pad' + i, nome: n, tipo: 'pessoa' }));
+  /* responsável = quem fez a despesa; começa com as pessoas da família */
+  base.responsaveis = RESPONSAVEIS_PADRAO.map((n, i) => ({ id: 'r_pad' + i, nome: n }));
   base.formas  = FORMAS_PADRAO.map((f, i) => ({ id: 'f_' + i, nome: f.nome, credito: !!f.credito, debito: !!f.debito }));
   TIPOS_PADRAO.forEach((t, i) => {
     const tId = 't_' + i;
@@ -364,9 +376,8 @@ function defaultDB(){
 function migrate(o){
   const d = defaultDB();
   if (!o || typeof o !== 'object') return d;
-  ['users', 'centros', 'tipos', 'subtipos', 'formas', 'cartoes', 'lancamentos'].forEach(k => {
-    if (!Array.isArray(o[k])) o[k] = [];
-  });
+  ['users', 'responsaveis', 'centros', 'tipos', 'subtipos', 'formas', 'cartoes', 'lancamentos']
+    .forEach(k => { if (!Array.isArray(o[k])) o[k] = []; });
   if (!o.faturasPago || typeof o.faturasPago !== 'object') o.faturasPago = {};
   if (!o.config) o.config = { currentUser: '' };
   o.deleted = Array.isArray(o.deleted) ? o.deleted : [];
@@ -397,7 +408,16 @@ function migrate(o){
   if (!o.centros.length) o.centros = d.centros;
   o.centros.forEach(c => { if (!c.tipo) c.tipo = 'pessoa'; });
 
+  if (!o.responsaveis.length) {
+    o.responsaveis = RESPONSAVEIS_PADRAO.map((n, i) => ({ id: 'r_pad' + i, nome: n }));
+  }
+  /* lançamento antigo sem responsável: assume quem tem o mesmo nome do centro */
   o.lancamentos.forEach(l => {
+    if (!l.responsavelId) {
+      const centro = (o.centros || []).filter(c => c.id === l.centroId)[0];
+      const achou = centro ? o.responsaveis.filter(r => r.nome === centro.nome)[0] : null;
+      l.responsavelId = achou ? achou.id : '';
+    }
     if (!Array.isArray(l.tags)) l.tags = [];
     l.valor = Number(l.valor) || 0;
     if (!l.dataLancamento) l.dataLancamento = l.criadoEm || '';
@@ -416,6 +436,7 @@ function userName(id){ const u = byId(db.users, id); return u ? u.nome : '—'; 
 function centroName(id){ const c = byId(db.centros, id); return c ? c.nome : '—'; }
 function tipoName(id){ const t = byId(db.tipos, id); return t ? t.nome : '—'; }
 function subtipoName(id){ const s = byId(db.subtipos, id); return s ? s.nome : '—'; }
+function respName(id){ const r = byId(db.responsaveis || [], id); return r ? r.nome : '—'; }
 function formaName(id){ const f = byId(db.formas, id); return f ? f.nome : '—'; }
 function cartaoName(id){ const c = byId(db.cartoes, id); return c ? c.nome : '—'; }
 function currentUser(){ return (db && db.config && db.config.currentUser) || (db && db.users[0] ? db.users[0].id : ''); }
@@ -941,11 +962,12 @@ function ligarTelasLock(){
 function viewCadastros(){
   const sec = ui.cad || 'centros';
   const nav = [
-    ['centros','Centros'], ['tipos','Tipos'], ['subtipos','Subtipos'],
+    ['centros','Centros'], ['responsaveis','Responsáveis'], ['tipos','Tipos'], ['subtipos','Subtipos'],
     ['formas','Formas'], ['cartoes','Cartões'], ['usuarios','Usuários'], ['ajustes','Ajustes']
   ];
   let body = '';
   if (sec === 'centros')   body = cadCentros();
+  else if (sec === 'responsaveis') body = cadResponsaveis();
   else if (sec === 'tipos')    body = cadTipos();
   else if (sec === 'subtipos') body = cadSubtipos();
   else if (sec === 'formas')   body = cadFormas();
@@ -1247,6 +1269,87 @@ function selectOpts(list, val){
   return h;
 }
 
+/* ---------- responsável: quem fez a despesa ---------- */
+function cadResponsaveis(){
+  const ed = ui.cadEdit && ui.cadEdit.kind === 'responsaveis' ? byId(db.responsaveis, ui.cadEdit.id) : null;
+  return `
+  <div class="card${ed ? ' editando' : ''}">
+    <b>${ed ? 'Alterar responsável' : 'Novo responsável'}</b>
+    <div class="hint">Responsável é <b>quem fez a despesa</b>. O centro de custo diz <b>de quem é</b> a despesa — são coisas diferentes: a Clara pode fazer uma compra para a Casa.</div>
+    <label>Nome<input id="r_nome" placeholder="Ex.: Clara" value="${esc(ed ? ed.nome : '')}" autocomplete="off"></label>
+    <div class="row">
+      <button class="btn primary" id="${ed ? 'salvarResp' : 'addResp'}">${ed ? 'Salvar alteração' : 'Adicionar responsável'}</button>
+      ${ed ? '<button class="btn" id="cancelarResp">Cancelar</button>' : ''}
+    </div>
+  </div>
+  <div class="card">
+    <div class="row between"><b>Responsáveis cadastrados</b><span class="mini muted">${(db.responsaveis || []).length} no total</span></div>
+    ${listaResponsaveis()}
+  </div>`;
+}
+
+function listaResponsaveis(){
+  const arr = db.responsaveis || [];
+  if (!arr.length) return '<div class="empty">Nenhum responsável cadastrado.</div>';
+  let h = '<table class="tbl"><tbody>';
+  arr.forEach(r => {
+    const dele = db.lancamentos.filter(l => l.responsavelId === r.id);
+    const n = dele.length;
+    const total = dele.reduce((t, l) => t + l.valor, 0);
+    const podeExcluir = n === 0;
+    const emEdicao = ui.cadEdit && ui.cadEdit.kind === 'responsaveis' && ui.cadEdit.id === r.id;
+    /* quais centros aparecem nas despesas dele */
+    const centros = {};
+    dele.forEach(l => { const k = centroName(l.centroId); centros[k] = (centros[k] || 0) + l.valor; });
+    const listaCentros = Object.keys(centros).sort((a, b) => centros[b] - centros[a])
+      .map(k => k + ' ' + money(centros[k])).join(' · ');
+    h += '<tr' + (emEdicao ? ' class="em-edicao"' : '') + '>' +
+      '<td><b>' + esc(r.nome) + '</b>' +
+        '<div class="mini muted">' + (n ? n + ' lançamento' + (n > 1 ? 's' : '') + ' · ' + money(total) : 'sem lançamentos') + '</div>' +
+        (listaCentros ? '<div class="mini muted">' + esc(listaCentros) + '</div>' : '') +
+        (podeExcluir ? '' : '<div class="mini trava">🔒 não pode ser excluído: tem lançamentos</div>') +
+      '</td>' +
+      '<td class="r nowrap">' +
+        '<button class="btn xs" data-editar="responsaveis:' + r.id + '">✎ alterar</button>' +
+        (podeExcluir
+          ? '<button class="btn xs danger" data-remover="responsaveis:' + r.id + '">✕ excluir</button>'
+          : '<button class="btn xs" disabled data-bloqueadoresp="' + r.id + '">🔒 excluir</button>') +
+      '</td></tr>';
+  });
+  return h + '</tbody></table>' +
+    '<div class="hint mini">Um responsável com lançamentos não pode ser excluído. Exclua ou transfira os lançamentos dele primeiro.</div>';
+}
+
+function salvarResponsavel(){
+  const nome = ($('#r_nome').value || '').trim();
+  if (!nome) return toast('Informe o nome.', 'err');
+  const ed = ui.cadEdit && ui.cadEdit.kind === 'responsaveis' ? byId(db.responsaveis, ui.cadEdit.id) : null;
+  const repetido = (db.responsaveis || []).some(r =>
+    r.id !== (ed ? ed.id : '') && String(r.nome || '').trim().toLowerCase() === nome.toLowerCase());
+  if (repetido) return toast('Já existe um responsável com esse nome.', 'err');
+
+  if (ed) { ed.nome = nome; mark(ed); ui.cadEdit = null; saveLocal(); pushCloud(); toast('Responsável alterado.'); }
+  else {
+    db.responsaveis = db.responsaveis || [];
+    db.responsaveis.push(mark({ id: uid('r'), nome: nome }));
+    saveLocal(); pushCloud(); toast('Responsável criado.');
+  }
+  render();
+}
+
+function excluirResponsavel(id){
+  const r = byId(db.responsaveis, id);
+  if (!r) return;
+  const dele = db.lancamentos.filter(l => l.responsavelId === id);
+  if (dele.length) return toast('Não dá para excluir: ' + dele.length + ' lançamento(s) com este responsável.', 'err');
+  if (!confirmar('Excluir o responsável "' + r.nome + '"?\n\nEle não tem lançamentos, então nada se perde.')) return;
+  db.deleted = db.deleted || [];
+  db.deleted.push({ id: id, ts: new Date().toISOString() });
+  db.responsaveis = db.responsaveis.filter(x => x.id !== id);
+  if (ui.cadEdit && ui.cadEdit.id === id) ui.cadEdit = null;
+  saveLocal(); pushCloud(); toast('Responsável excluído.'); render();
+}
+
 
 /* ============================================================
    LANÇAR
@@ -1290,7 +1393,10 @@ function viewLancar(){
     </label>
 
     <div class="grid2">
-      <label>Centro de despesa
+      <label>Responsável <span class="hint">(quem fez a despesa)</span>
+        <select id="f_resp">${opt(db.responsaveis || [], F.responsavelId || '', r => r.nome, '—')}</select>
+      </label>
+      <label>Centro de despesa <span class="hint">(de quem é)</span>
         <select id="f_centro">${opt(db.centros, F.centroId || '', c => c.nome, '—')}</select>
       </label>
       <label>Forma de pagamento
@@ -1375,6 +1481,7 @@ function formValues(){
     data: $('#f_data').value,
     valor: num($('#f_valor').value),
     descricao: $('#f_desc').value.trim(),
+    responsavelId: $('#f_resp') ? $('#f_resp').value : '',
     centroId: $('#f_centro').value,
     formaId: $('#f_forma').value,
     tipoId: $('#f_tipo').value,
@@ -1413,6 +1520,7 @@ function salvarLancamento(){
   if (!f.data) return toast('Informe a data da despesa.', 'err');
   if (!f.valor) return toast('Informe o valor.', 'err');
   if (!f.descricao) return toast('Informe a descrição.', 'err');
+  if (!f.responsavelId) return toast('Escolha o responsável pela despesa.', 'err');
   if (!f.centroId) return toast('Escolha o centro de despesa.', 'err');
   if (!f.formaId) return toast('Escolha a forma de pagamento.', 'err');
 
@@ -1433,6 +1541,7 @@ function salvarLancamento(){
       l.data = f.data;
       l.valor = f.valor;
       l.descricao = f.descricao;
+      l.responsavelId = f.responsavelId;
       l.centroId = f.centroId;
       l.formaId = f.formaId;
       l.tipoId = tipoId;
@@ -1472,6 +1581,7 @@ function salvarLancamento(){
         id: uid('l'), grupoId: grupo, tipo: f.tipoReg,
         dataLancamento: agora, dataDespesa: f.data, data: f.data,
         valor: v, descricao: f.descricao,
+        responsavelId: f.responsavelId,
         centroId: f.centroId, formaId: f.formaId, tipoId: tipoId, subtipoId: f.subtipoId,
         cartaoId: f.cartaoId, competencia: addMonths(mk, i - 1),
         parcela: i + '/' + n, totalCompra: total, comJuros: !!f.comJuros,
@@ -1479,7 +1589,7 @@ function salvarLancamento(){
       });
     }
     saveLocal(); pushCloud();
-    ui.form = { centroId: f.centroId, formaId: f.formaId, tipoId: f.tipoId, data: f.data, tipoReg: f.tipoReg, cartaoId: f.cartaoId };
+    ui.form = { responsavelId: f.responsavelId, centroId: f.centroId, formaId: f.formaId, tipoId: f.tipoId, data: f.data, tipoReg: f.tipoReg, cartaoId: f.cartaoId };
     toast('Lançado em ' + n + ' parcelas de ' + money(parcela) + '.');
     render();
     return;
@@ -1489,12 +1599,13 @@ function salvarLancamento(){
     id: uid('l'), grupoId: '', tipo: f.tipoReg,
     dataLancamento: agora, dataDespesa: f.data, data: f.data,
     valor: f.valor, descricao: f.descricao,
+    responsavelId: f.responsavelId,
     centroId: f.centroId, formaId: f.formaId, tipoId: tipoId, subtipoId: f.subtipoId,
     cartaoId: credito ? f.cartaoId : '', competencia: mk, parcela: '',
     obs: f.obs, criadoEm: agora, updatedAt: agora
   });
   saveLocal(); pushCloud();
-  ui.form = { centroId: f.centroId, formaId: f.formaId, tipoId: f.tipoId, data: f.data, tipoReg: f.tipoReg, cartaoId: f.cartaoId };
+  ui.form = { responsavelId: f.responsavelId, centroId: f.centroId, formaId: f.formaId, tipoId: f.tipoId, data: f.data, tipoReg: f.tipoReg, cartaoId: f.cartaoId };
   toast('Lançamento salvo.');
   render();
 }
@@ -1563,29 +1674,75 @@ function drawMelhorCartao(){
 
 
 /* ============================================================
-   HISTÓRICO — todos os lançamentos, com filtro, alterar e excluir
+   HISTÓRICO — lista de todos os lançamentos, com filtros de
+   mês/ano e período, e totalizações por RESPONSÁVEL, por CENTRO
+   DE CUSTO e por TIPO de despesa.
+   ------------------------------------------------------------
+   Responsável = quem fez a despesa.
+   Centro de custo = de quem é a despesa (Frank, Casa, Veículos...).
    ============================================================ */
 
 function filtrosPadrao(){
   const r = presetRange('mes');
-  return { ini: r.ini, fim: r.fim, centro: '', tipo: '', subtipo: '', forma: '', cartao: '', usuario: '', q: '' };
+  return {
+    ini: r.ini, fim: r.fim,
+    resp: [],            /* responsáveis marcados; vazio = todos */
+    centro: '', tipo: '', subtipo: '', forma: '', cartao: '', q: ''
+  };
 }
 
 function viewHistorico(){
   const f = ui.hist.cur || filtrosPadrao();
   ui.hist.cur = f;
+  const h = ui.hist;
+  if (!h.aba) h.aba = 'lista';
+
+  /* marcações de mês/ano: escolhe qual mês aplicar */
+  const hoje = mkOf(todayISO());
+  const anos = [];
+  const anoAtual = Number(hoje.slice(0, 4));
+  for (let a = anoAtual; a >= anoAtual - 4; a--) anos.push(String(a));
+  if (h.messel && anos.indexOf(String(h.messel).slice(0, 4)) < 0) anos.push(String(h.messel).slice(0, 4));
+  const mesAno = h.mesAno || hoje;
+  const mesSel = h.mesSel || hoje.slice(5, 7);
+
+  const resps = db.responsaveis || [];
+  const marcados = f.resp || [];
+
   return `
   <div class="card">
+    <b>Filtrar por período</b>
     <div class="seg small wrap" id="segPreset">
       <button data-p="mes">Este mês</button><button data-p="mespassado">Mês passado</button>
       <button data-p="90">90 dias</button><button data-p="ano">Este ano</button>
+      <button data-p="anoanterior">Ano passado</button>
+    </div>
+    <div class="grid2">
+      <label>Mês/Ano
+        <select id="fl_mesano">${selectOpts(anos.map(a => [a, a]), mesAno.slice(0, 4))}</select>
+      </label>
+      <label>Mês<select id="fl_mes">${selectOpts(MESES.map((m, i) => [pad2(i + 1), m]), mesSel)}</select></label>
+    </div>
+    <div class="row">
+      <button class="btn xs primary" id="btnMesAno">Ver o mês escolhido</button>
+      <span class="mini muted">ou informe o período:</span>
     </div>
     <div class="grid2">
       <label>De<input type="date" id="fl_ini" value="${esc(f.ini)}"></label>
       <label>Até<input type="date" id="fl_fim" value="${esc(f.fim)}"></label>
     </div>
+
+    <b>Responsável (quem fez a despesa)</b>
+    <div class="hint mini">Marque um, vários ou nenhum (nenhum = todos).</div>
+    <div class="chips" id="chipResp">
+      ${resps.length ? resps.map(r =>
+        '<button class="chip' + (marcados.indexOf(r.id) >= 0 ? ' on' : '') + '" data-resp="' + r.id + '">' + esc(r.nome) + '</button>'
+      ).join('') : '<span class="muted mini">Cadastre em Cadastros → Responsáveis.</span>'}
+      ${resps.length ? '<button class="chip limpar" data-resp="">todos</button>' : ''}
+    </div>
+
     <div class="grid2">
-      <label>Centro de despesa<select id="fl_centro">${opt(db.centros, f.centro, c => c.nome, 'Todos')}</select></label>
+      <label>Centro de custo<select id="fl_centro">${opt(db.centros, f.centro, c => c.nome, 'Todos')}</select></label>
       <label>Tipo<select id="fl_tipo">${opt(db.tipos, f.tipo, t => t.nome, 'Todos')}</select></label>
     </div>
     <div class="grid2">
@@ -1594,27 +1751,30 @@ function viewHistorico(){
     </div>
     <label>Buscar<input type="text" id="fl_q" placeholder="descrição ou observação" value="${esc(f.q)}"></label>
     <div class="row">
-      <button class="btn primary" id="btnFiltrar">Filtrar</button>
-      <button class="btn" id="btnFiltrarLimpo">Limpar filtros</button>
+      <button class="btn primary" id="btnFiltrar">Aplicar filtros</button>
+      <button class="btn" id="btnFiltrarLimpo">Limpar</button>
     </div>
   </div>
   <div id="histResult"></div>`;
 }
 
 function lerFiltrosHist(){
+  const f = ui.hist.cur || filtrosPadrao();
   return {
     ini: $('#fl_ini').value, fim: $('#fl_fim').value,
+    resp: f.resp || [],
     centro: $('#fl_centro').value, tipo: $('#fl_tipo').value,
     forma: $('#fl_forma').value, cartao: $('#fl_cartao').value,
-    q: $('#fl_q').value.trim()
+    q: ($('#fl_q').value || '').trim()
   };
 }
 
-/* filtro padrão usado por relatórios e consultas */
+/* filtro central, usado por histórico, relatórios e consultas */
 function filtrar(f){
   f = f || {};
   const ini = f.ini || '0000-01-01', fim = f.fim || '9999-12-31';
   const q = (f.q || '').toLowerCase();
+  const resps = Array.isArray(f.resp) ? f.resp : (f.resp ? [f.resp] : []);
   return db.lancamentos.filter(l => {
     const ref = f.base === 'competencia' ? mkOf(l.competencia || l.dataDespesa)
               : f.base === 'lancamento' ? String(l.dataLancamento || '').slice(0, 10)
@@ -1622,12 +1782,12 @@ function filtrar(f){
     const ri = f.base === 'competencia' ? mkOf(ini) : ini;
     const rf = f.base === 'competencia' ? mkOf(fim) : fim;
     if (ref < ri || ref > rf) return false;
+    if (resps.length && resps.indexOf(l.responsavelId) < 0) return false;
     if (f.centro && l.centroId !== f.centro) return false;
     if (f.tipo && l.tipoId !== f.tipo && tipoDoSubtipo(l.subtipoId) !== f.tipo) return false;
     if (f.subtipo && l.subtipoId !== f.subtipo) return false;
     if (f.forma && l.formaId !== f.forma) return false;
     if (f.cartao && l.cartaoId !== f.cartao) return false;
-    if (f.usuario && l.usuarioId !== f.usuario) return false;
     if (f.tipoReg && l.tipo !== f.tipoReg) return false;
     if (q) {
       const blob = (l.descricao + ' ' + (l.obs || '')).toLowerCase();
@@ -1643,24 +1803,73 @@ function drawHistorico(){
   const f = ui.hist.cur || filtrosPadrao();
   const lista = filtrar(Object.assign({}, f, { tipoReg: 'D' }));
   const total = lista.reduce((t, l) => t + l.valor, 0);
+  const aba = ui.hist.aba || 'lista';
   const el = $('#histResult');
   if (!el) return;
+
+  /* totais por responsável, por centro e por tipo */
+  const porResp = agrupar(lista, l => l.responsavelId ? respName(l.responsavelId) : 'Sem responsável');
+  const porCentro = agrupar(lista, l => centroName(l.centroId));
+  const porTipo = agrupar(lista, l => tipoName(l.tipoId || tipoDoSubtipo(l.subtipoId)));
+
   el.innerHTML = `
   <div class="kpis">
     <div class="kpi"><span>Total no filtro</span><b>${money(total)}</b><i>${lista.length} lançamentos</i></div>
-    <div class="kpi"><span>Período</span><b class="mini2">${fmtD(f.ini)}<br>a ${fmtD(f.fim)}</b></div>
+    <div class="kpi"><span>Período</span><b class="mini2">${fmtD(f.ini)}<br>a ${fmtD(f.fim)}</b>
+      <i>${(f.resp && f.resp.length) ? f.resp.map(respName).join(', ') : 'todos os responsáveis'}</i></div>
   </div>
+
   <div class="card">
-    <div class="row between"><b>Lançamentos</b>
-      <button class="btn xs" id="histZap">Enviar pelo WhatsApp</button>
+    <div class="seg small wrap" id="segHist">
+      <button data-haba="lista" class="${aba === 'lista' ? 'on' : ''}">Lançamentos</button>
+      <button data-haba="resp" class="${aba === 'resp' ? 'on' : ''}">Por responsável</button>
+      <button data-haba="centro" class="${aba === 'centro' ? 'on' : ''}">Por centro</button>
+      <button data-haba="tipo" class="${aba === 'tipo' ? 'on' : ''}">Por tipo</button>
     </div>
-    ${tabelaLanc(lista, false, true)}
+    <div class="row between">
+      <span class="mini muted">${aba === 'lista' ? 'todos os lançamentos do filtro' : 'totais do filtro'}</span>
+      <button class="btn xs" id="histZap">WhatsApp</button>
+    </div>
+    <div id="histCorpo">${corpoHistorico(aba, lista, total, porResp, porCentro, porTipo)}</div>
   </div>`;
+
   setActivePreset(f.ini, f.fim);
 }
 
+function corpoHistorico(aba, lista, total, porResp, porCentro, porTipo){
+  if (aba === 'resp') return tabelaTotais('Responsável', porResp, total);
+  if (aba === 'centro') return tabelaTotais('Centro de custo', porCentro, total);
+  if (aba === 'tipo') return tabelaTotais('Tipo de despesa', porTipo, total);
+  return tabelaLanc(lista, false, true);
+}
+
+function agrupar(lista, chave){
+  const m = {};
+  lista.forEach(l => {
+    const k = chave(l) || '—';
+    if (!m[k]) m[k] = { valor: 0, qtd: 0 };
+    m[k].valor += l.valor;
+    m[k].qtd++;
+  });
+  return Object.keys(m).map(k => ({ nome: k, valor: m[k].valor, qtd: m[k].qtd }))
+    .sort((a, b) => b.valor - a.valor);
+}
+
+function tabelaTotais(cabecalho, grupos, total){
+  if (!grupos.length) return '<div class="empty">Nada no período.</div>';
+  const maior = Math.max.apply(null, grupos.map(g => g.valor).concat([1]));
+  return '<div class="curva">' + grupos.map(g =>
+    '<div class="linha-mes"><span>' + esc(g.nome) + '</span>' +
+    '<div class="barra"><i style="width:' + Math.round(g.valor / maior * 100) + '%"></i></div>' +
+    '<b>' + money(g.valor) + '</b></div>' +
+    '<div class="mini muted" style="margin:-4px 0 6px 0">' + g.qtd + ' lançamento' + (g.qtd > 1 ? 's' : '') +
+    ' · ' + pctStr(total ? g.valor / total * 100 : 0) + ' do total</div>').join('') +
+    '</div><table class="tbl"><tbody><tr class="tot"><td><b>Total</b></td>' +
+    '<td class="r"><b>' + money(total) + '</b></td></tr></tbody></table>';
+}
+
 function setActivePreset(ini, fim){
-  const kinds = ['mes', 'mespassado', 'ano', '90'];
+  const kinds = ['mes', 'mespassado', 'ano', '90', 'anoanterior'];
   let match = '';
   kinds.forEach(k => { const r = presetRange(k); if (r.ini === ini && r.fim === fim) match = k; });
   $$('#segPreset button').forEach(b => b.classList.toggle('on', b.dataset.p === match));
@@ -1669,12 +1878,13 @@ function setActivePreset(ini, fim){
 /* tabela de lançamentos; comAcoes mostra alterar/excluir */
 function tabelaLanc(list, compact, comAcoes){
   if (!list || !list.length) return '<div class="empty">Nenhum lançamento.</div>';
-  const max = compact ? 6 : 400;
+  const max = compact ? 6 : 500;
   let h = '<table class="tbl lanc"><tbody>';
   list.slice(0, max).forEach(l => {
     const forma = byId(db.formas, l.formaId);
     const cred = forma && forma.credito;
     const det = [];
+    if (l.responsavelId) det.push('👤 ' + respName(l.responsavelId));
     det.push(centroName(l.centroId));
     if (l.tipoId) det.push(tipoName(l.tipoId));
     if (l.subtipoId) det.push(subtipoName(l.subtipoId));
@@ -1922,6 +2132,7 @@ function viewRelatorios(){
   return `
   <div class="card">
     <div class="seg small wrap" id="segRep">
+      <button data-aba="resp" class="${aba === 'resp' ? 'on' : ''}">Por responsável</button>
       <button data-aba="forma" class="${aba === 'forma' ? 'on' : ''}">Por forma</button>
       <button data-aba="centro" class="${aba === 'centro' ? 'on' : ''}">Por centro</button>
       <button data-aba="tipo" class="${aba === 'tipo' ? 'on' : ''}">Por tipo</button>
@@ -1933,7 +2144,8 @@ function viewRelatorios(){
       <label>Até<input type="date" id="rp_fim" value="${esc(r.fim)}"></label>
     </div>
     <div class="grid2">
-      <label>Responsável<select id="rp_centro">${opt(db.centros, r.centro || '', c => c.nome, 'Todos')}</select></label>
+      <label>Responsável<select id="rp_resp">${opt(db.responsaveis || [], r.resp || '', x => x.nome, 'Todos')}</select></label>
+      <label>Centro de custo<select id="rp_centro">${opt(db.centros, r.centro || '', c => c.nome, 'Todos')}</select></label>
       <label>Período pela<select id="rp_base">${selectOpts([['despesa', 'Data da despesa'], ['competencia', 'Fatura (competência)']], r.base || 'despesa')}</select></label>
     </div>
     <div class="row"><button class="btn primary" id="btnRpAplicar">Aplicar</button></div>
@@ -1943,7 +2155,8 @@ function viewRelatorios(){
 
 function drawRelatorios(){
   const r = ui.rep;
-  const f = { ini: r.ini, fim: r.fim, centro: r.centro || '', base: r.base || 'despesa', tipoReg: 'D' };
+  const f = { ini: r.ini, fim: r.fim, centro: r.centro || '', resp: r.resp ? [r.resp] : [],
+              base: r.base || 'despesa', tipoReg: 'D' };
   const lista = filtrar(f);
   const total = lista.reduce((t, l) => t + l.valor, 0);
   const aba = r.aba || 'forma';
@@ -1957,7 +2170,12 @@ function drawRelatorios(){
   };
 
   let tabela = '', tituloZap = '', linhasZap = [];
-  if (aba === 'forma') {
+  if (aba === 'resp') {
+    const g = grupo(l => l.responsavelId ? respName(l.responsavelId) : 'Sem responsável');
+    tabela = tabelaSimples('Responsável (quem fez a despesa)', g, total);
+    tituloZap = 'Despesas por responsável';
+    linhasZap = g.map(x => x.nome + ': ' + money(x.valor));
+  } else if (aba === 'forma') {
     const g = grupo(l => formaName(l.formaId));
     tabela = tabelaSimples('Forma de pagamento', g, total);
     tituloZap = 'Despesas por forma de pagamento';
@@ -2353,6 +2571,7 @@ function salvarFormAtual(){
     data: g('f_data'),
     valor: g('f_valor'),
     descricao: g('f_desc'),
+    responsavelId: g('f_resp'),
     centroId: g('f_centro'),
     formaId: g('f_forma'),
     tipoId: g('f_tipo'),
@@ -2386,13 +2605,21 @@ function onClickHandler(ev){
   }
   if (b.dataset.editar) {
     const p = b.dataset.editar.split(':');
-    if (p[0] === 'centros') { ui.cadEdit = { kind: 'centros', id: p[1] }; render(); window.scrollTo(0, 0); return; }
+    if (p[0] === 'centros' || p[0] === 'responsaveis') {
+      ui.cadEdit = { kind: p[0], id: p[1] }; render(); window.scrollTo(0, 0); return;
+    }
     editarCadastro(p[0], p[1]); return;
   }
   if (b.dataset.remover) {
     const p = b.dataset.remover.split(':');
     if (p[0] === 'centros') { excluirCentro(p[1]); return; }
+    if (p[0] === 'responsaveis') { excluirResponsavel(p[1]); return; }
     removerCadastro(p[0], p[1]); return;
+  }
+  if (b.dataset.bloqueadoresp) {
+    const r = byId(db.responsaveis || [], b.dataset.bloqueadoresp);
+    const n = db.lancamentos.filter(l => l.responsavelId === b.dataset.bloqueadoresp).length;
+    return toast('"' + (r ? r.nome : '') + '" tem ' + n + ' lançamento(s). Exclua ou transfira antes.', 'err');
   }
   if (b.dataset.bloqueado) {
     const c = byId(db.centros, b.dataset.bloqueado);
@@ -2408,7 +2635,7 @@ function onClickHandler(ev){
       data: l.dataDespesa,
       valor: String(l.valor).replace('.', ','),
       descricao: l.descricao,
-      centroId: l.centroId, formaId: l.formaId, tipoId: l.tipoId, subtipoId: l.subtipoId,
+      responsavelId: l.responsavelId || '', centroId: l.centroId, formaId: l.formaId, tipoId: l.tipoId, subtipoId: l.subtipoId,
       cartaoId: l.cartaoId, obs: l.obs
     };
     go('lancar');
@@ -2426,6 +2653,20 @@ function onClickHandler(ev){
     return;
   }
   if (b.dataset.senha) { abrirModalSenha(b.dataset.senha); return; }
+  if (b.dataset.resp !== undefined && b.dataset.resp !== null && b.closest('#chipResp')) {
+    const id = b.dataset.resp;
+    const f = ui.hist.cur || filtrosPadrao();
+    if (!id) f.resp = [];
+    else {
+      f.resp = f.resp || [];
+      const i = f.resp.indexOf(id);
+      if (i >= 0) f.resp.splice(i, 1); else f.resp.push(id);
+    }
+    ui.hist.cur = f;
+    render();
+    return;
+  }
+  if (b.dataset.haba) { ui.hist.aba = b.dataset.haba; render(); return; }
   if (b.dataset.p) {
     const r = presetRange(b.dataset.p);
     if (ui.tab === 'historico') { ui.hist.cur = Object.assign({}, ui.hist.cur, r); render(); }
@@ -2442,6 +2683,15 @@ function onClickHandler(ev){
   if (id === 'btnLimpar') { ui.form = {}; render(); return; }
   if (id === 'addCentro' || id === 'salvarCentro') { salvarCentro(); return; }
   if (id === 'cancelarCentro') { ui.cadEdit = null; render(); return; }
+  if (id === 'addResp' || id === 'salvarResp') { salvarResponsavel(); return; }
+  if (id === 'cancelarResp') { ui.cadEdit = null; render(); return; }
+  if (id === 'btnMesAno') {
+    const ano = $('#fl_mesano').value, mes = $('#fl_mes').value;
+    const r = monthRange(ano + '-' + mes);
+    ui.hist.cur = Object.assign({}, ui.hist.cur, { ini: r.ini, fim: r.fim });
+    ui.hist.mesAno = ano; ui.hist.mesSel = mes;
+    render(); return;
+  }
   if (id === 'addTipo') {
     const n = $('#t_nome').value.trim();
     if (!n) return toast('Informe o nome.', 'err');
@@ -2482,11 +2732,16 @@ function onClickHandler(ev){
     db.users.push(mark({ id: uid('u'), nome: n, email: em, cor: '#e07a5f', papel: $('#u_papel').value, criadoEm: new Date().toISOString() }));
     saveLocal(); pushCloud(); render(); toast('Pessoa cadastrada. Toque em "senha" para definir a dela.'); return;
   }
-  if (id === 'btnFiltrar') { ui.hist.cur = lerFiltrosHist(); render(); return; }
+  if (id === 'btnFiltrar') {
+    const f = lerFiltrosHist();
+    f.resp = (ui.hist.cur || filtrosPadrao()).resp || [];
+    ui.hist.cur = f; render(); return;
+  }
   if (id === 'btnFiltrarLimpo') { ui.hist.cur = filtrosPadrao(); render(); return; }
   if (id === 'btnRpAplicar') {
     ui.rep.ini = $('#rp_ini').value;
     ui.rep.fim = $('#rp_fim').value;
+    ui.rep.resp = $('#rp_resp') ? $('#rp_resp').value : '';
     ui.rep.centro = $('#rp_centro').value;
     ui.rep.base = $('#rp_base').value;
     render(); return;
@@ -2500,11 +2755,28 @@ function onClickHandler(ev){
     const f = ui.hist.cur || filtrosPadrao();
     const lista = filtrar(Object.assign({}, f, { tipoReg: 'D' }));
     const total = lista.reduce((t, l) => t + l.valor, 0);
-    const t = 'Despesas do período';
-    abrirEnvioZap(t, textoZap(t, lista.slice(0, 60).map(l =>
-      fmtDM(l.dataDespesa) + ' ' + l.descricao + ': ' + money(l.valor))
-      .concat(['', 'Total: ' + money(total), 'Itens: ' + lista.length]),
-      fmtD(f.ini) + ' a ' + fmtD(f.fim)));
+    const aba = ui.hist.aba || 'lista';
+    const quem = (f.resp && f.resp.length) ? f.resp.map(respName).join(', ') : 'todos os responsáveis';
+    const rodape = fmtD(f.ini) + ' a ' + fmtD(f.fim) + ' · ' + quem;
+    let titulo = 'Despesas do período', linhas;
+    if (aba === 'resp') {
+      titulo = 'Despesas por responsável';
+      linhas = agrupar(lista, l => l.responsavelId ? respName(l.responsavelId) : 'Sem responsável')
+        .map(g => g.nome + ': ' + money(g.valor) + ' (' + g.qtd + ')');
+    } else if (aba === 'centro') {
+      titulo = 'Despesas por centro de custo';
+      linhas = agrupar(lista, l => centroName(l.centroId)).map(g => g.nome + ': ' + money(g.valor) + ' (' + g.qtd + ')');
+    } else if (aba === 'tipo') {
+      titulo = 'Despesas por tipo';
+      linhas = agrupar(lista, l => tipoName(l.tipoId || tipoDoSubtipo(l.subtipoId)))
+        .map(g => g.nome + ': ' + money(g.valor) + ' (' + g.qtd + ')');
+    } else {
+      linhas = lista.slice(0, 80).map(l =>
+        fmtDM(l.dataDespesa) + ' ' + l.descricao + ': ' + money(l.valor) +
+        (l.responsavelId ? ' (' + respName(l.responsavelId) + ')' : ''));
+      linhas.push('Itens: ' + lista.length);
+    }
+    abrirEnvioZap(titulo, textoZap(titulo, linhas.concat(['', 'Total: ' + money(total)]), rodape));
     return;
   }
   if (id === 'btnSyncAgora') { pushCloud(false); return; }
@@ -2540,7 +2812,7 @@ function onClickHandler(ev){
 function onInputHandler(ev){
   const t = ev.target;
   if (!t || !t.id) return;
-  if (['f_data','f_valor','f_desc','f_centro','f_subtipo','f_cartao','f_obs','f_parcvalor','f_total'].indexOf(t.id) >= 0) {
+  if (['f_data','f_valor','f_desc','f_resp','f_centro','f_subtipo','f_cartao','f_obs','f_parcvalor','f_total'].indexOf(t.id) >= 0) {
     salvarFormAtual();
   }
   if (t.id === 'f_forma') {
