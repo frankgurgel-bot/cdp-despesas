@@ -213,6 +213,13 @@ main{padding-bottom:96px}
 #tabs{bottom:20px !important}
 body.trancado .versao-barra{position:fixed}
 @media (min-height:720px){ #tabs{bottom:22px !important} }
+
+/* ---------- cadastros: edição e trava de exclusão ---------- */
+.card.editando{border-color:var(--accent2);box-shadow:0 0 0 2px rgba(90,190,140,.18)}
+tr.em-edicao td{background:rgba(90,190,140,.07)}
+.mini.trava{color:#f5c76b;margin-top:2px}
+button[disabled]{opacity:.5;cursor:not-allowed}
+.btn.xs.danger{border-color:#7a3340;color:#ff9d9d}
 </style>
 </head>
 <body>
@@ -229,7 +236,7 @@ body.trancado .versao-barra{position:fixed}
 <div class="versao-barra" id="versaoBarra">CDP v—</div>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '2.0.5';
+const APP_VERSION = '2.0.6';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -951,35 +958,102 @@ function viewCadastros(){
   </div></div>` + body;
 }
 
-/* ---------- centro de despesa ---------- */
+/* ---------- centro de despesa: criar, alterar, excluir ---------- */
+const ROT_CENTRO = { pessoa: 'Pessoa', casa: 'Casa', veiculo: 'Veículo', outro: 'Outro' };
+
 function cadCentros(){
+  const ed = ui.cadEdit && ui.cadEdit.kind === 'centros' ? byId(db.centros, ui.cadEdit.id) : null;
   return `
-  <div class="card">
-    <b>Centro de Despesa</b>
+  <div class="card${ed ? ' editando' : ''}">
+    <b>${ed ? 'Alterar centro de despesa' : 'Novo centro de despesa'}</b>
     <div class="hint">É a "pasta" de quem ou do que é a despesa: uma pessoa da família, a casa, os veículos. Todo lançamento tem um centro.</div>
     <div class="grid2">
-      <label>Nome<input id="c_nome" placeholder="Ex.: Frank"></label>
-      <label>Tipo<select id="c_tipo">${selectOpts([['pessoa','Pessoa'],['casa','Casa'],['veiculo','Veículo'],['outro','Outro']],'pessoa')}</select></label>
+      <label>Nome<input id="c_nome" placeholder="Ex.: Frank" value="${esc(ed ? ed.nome : '')}" autocomplete="off"></label>
+      <label>Tipo<select id="c_tipo">${selectOpts([['pessoa','Pessoa'],['casa','Casa'],['veiculo','Veículo'],['outro','Outro']], ed ? ed.tipo : 'pessoa')}</select></label>
     </div>
-    <button class="btn primary" id="addCentro">Adicionar centro</button>
+    <div class="row">
+      <button class="btn primary" id="${ed ? 'salvarCentro' : 'addCentro'}">${ed ? 'Salvar alteração' : 'Adicionar centro'}</button>
+      ${ed ? '<button class="btn" id="cancelarCentro">Cancelar</button>' : ''}
+    </div>
+    ${ed ? '<div class="hint mini">Alterar o nome do centro não muda os lançamentos que já estão nele.</div>' : ''}
   </div>
-  <div class="card">${listaCentros()}</div>`;
+  <div class="card">
+    <div class="row between"><b>Centros cadastrados</b><span class="mini muted">${db.centros.length} no total</span></div>
+    ${listaCentros()}
+  </div>`;
 }
 
 function listaCentros(){
   if (!db.centros.length) return '<div class="empty">Nenhum centro cadastrado.</div>';
-  const rot = { pessoa: 'Pessoa', casa: 'Casa', veiculo: 'Veículo', outro: 'Outro' };
   let h = '<table class="tbl"><tbody>';
   db.centros.forEach(c => {
-    const n = db.lancamentos.filter(l => l.centroId === c.id).length;
-    const total = db.lancamentos.filter(l => l.centroId === c.id).reduce((t, l) => t + l.valor, 0);
-    h += '<tr><td><b>' + esc(c.nome) + '</b>' +
-      '<div class="mini muted">' + (rot[c.tipo] || 'Outro') + ' · ' + n + ' lançamentos · ' + money(total) + '</div></td>' +
+    const doCentro = db.lancamentos.filter(l => l.centroId === c.id);
+    const n = doCentro.length;
+    const total = doCentro.reduce((t, l) => t + l.valor, 0);
+    /* a exclusão só é permitida quando o centro não tem nenhum lançamento */
+    const podeExcluir = n === 0;
+    const emEdicao = ui.cadEdit && ui.cadEdit.kind === 'centros' && ui.cadEdit.id === c.id;
+    h += '<tr' + (emEdicao ? ' class="em-edicao"' : '') + '>' +
+      '<td><b>' + esc(c.nome) + '</b>' +
+        '<div class="mini muted">' + (ROT_CENTRO[c.tipo] || 'Outro') + ' · ' +
+          (n ? n + ' lançamento' + (n > 1 ? 's' : '') + ' · ' + money(total) : 'sem lançamentos') +
+        '</div>' +
+        (podeExcluir ? '' : '<div class="mini trava">🔒 não pode ser excluído: tem lançamentos</div>') +
+      '</td>' +
       '<td class="r nowrap">' +
-      '<button class="btn xs" data-editar="centros:' + c.id + '">✎</button>' +
-      '<button class="btn xs danger" data-remover="centros:' + c.id + '">✕</button></td></tr>';
+        '<button class="btn xs" data-editar="centros:' + c.id + '">✎ alterar</button>' +
+        (podeExcluir
+          ? '<button class="btn xs danger" data-remover="centros:' + c.id + '">✕ excluir</button>'
+          : '<button class="btn xs" disabled title="Tem lançamentos — esvazie antes de excluir" data-bloqueado="' + c.id + '">🔒 excluir</button>') +
+      '</td></tr>';
   });
-  return h + '</tbody></table>';
+  return h + '</tbody></table>' +
+    '<div class="hint mini">Um centro com lançamentos não pode ser excluído. Exclua ou transfira os lançamentos dele primeiro.</div>';
+}
+
+/* cria ou altera um centro */
+function salvarCentro(){
+  const nome = ($('#c_nome').value || '').trim();
+  const tipo = $('#c_tipo').value || 'pessoa';
+  if (!nome) return toast('Informe o nome do centro.', 'err');
+
+  const ed = ui.cadEdit && ui.cadEdit.kind === 'centros' ? byId(db.centros, ui.cadEdit.id) : null;
+  /* nome repetido confunde os relatórios: compara sem diferenciar maiúsculas */
+  const repetido = db.centros.some(c =>
+    c.id !== (ed ? ed.id : '') && String(c.nome || '').trim().toLowerCase() === nome.toLowerCase());
+  if (repetido) return toast('Já existe um centro com esse nome.', 'err');
+
+  if (ed) {
+    ed.nome = nome;
+    ed.tipo = tipo;
+    mark(ed);
+    ui.cadEdit = null;
+    saveLocal(); pushCloud();
+    toast('Centro alterado.');
+  } else {
+    db.centros.push(mark({ id: uid('c'), nome: nome, tipo: tipo }));
+    saveLocal(); pushCloud();
+    toast('Centro criado.');
+  }
+  render();
+}
+
+/* exclui somente quando não há lançamento no centro */
+function excluirCentro(id){
+  const c = byId(db.centros, id);
+  if (!c) return;
+  const doCentro = db.lancamentos.filter(l => l.centroId === id);
+  if (doCentro.length) {
+    return toast('Não dá para excluir: ' + doCentro.length + ' lançamento(s) neste centro.', 'err');
+  }
+  if (!confirmar('Excluir o centro "' + c.nome + '"?\n\nEle não tem lançamentos, então nada se perde.')) return;
+  db.deleted = db.deleted || [];
+  db.deleted.push({ id: id, ts: new Date().toISOString() });
+  db.centros = db.centros.filter(x => x.id !== id);
+  if (ui.cadEdit && ui.cadEdit.id === id) ui.cadEdit = null;
+  saveLocal(); pushCloud();
+  toast('Centro excluído.');
+  render();
 }
 
 /* ---------- tipo de despesa ---------- */
@@ -2234,6 +2308,7 @@ function editarCadastro(kind, id){
 }
 
 function removerCadastro(kind, id){
+  if (kind === 'centros') return excluirCentro(id);
   const arr = kind === 'usuarios' ? db.users : db[kind];
   const o = byId(arr, id);
   if (!o) return;
@@ -2311,11 +2386,18 @@ function onClickHandler(ev){
   }
   if (b.dataset.editar) {
     const p = b.dataset.editar.split(':');
+    if (p[0] === 'centros') { ui.cadEdit = { kind: 'centros', id: p[1] }; render(); window.scrollTo(0, 0); return; }
     editarCadastro(p[0], p[1]); return;
   }
   if (b.dataset.remover) {
     const p = b.dataset.remover.split(':');
+    if (p[0] === 'centros') { excluirCentro(p[1]); return; }
     removerCadastro(p[0], p[1]); return;
+  }
+  if (b.dataset.bloqueado) {
+    const c = byId(db.centros, b.dataset.bloqueado);
+    const n = db.lancamentos.filter(l => l.centroId === b.dataset.bloqueado).length;
+    return toast('"' + (c ? c.nome : '') + '" tem ' + n + ' lançamento(s). Exclua ou transfira antes.', 'err');
   }
   if (b.dataset.edit) {
     const l = byId(db.lancamentos, b.dataset.edit);
@@ -2358,12 +2440,8 @@ function onClickHandler(ev){
   if (id === 'btnMelhor') { drawMelhorCartao(); return; }
   if (id === 'btnSalvar') { salvarLancamento(); return; }
   if (id === 'btnLimpar') { ui.form = {}; render(); return; }
-  if (id === 'addCentro') {
-    const n = $('#c_nome').value.trim();
-    if (!n) return toast('Informe o nome.', 'err');
-    db.centros.push(mark({ id: uid('c'), nome: n, tipo: $('#c_tipo').value }));
-    saveLocal(); pushCloud(); render(); toast('Centro criado.'); return;
-  }
+  if (id === 'addCentro' || id === 'salvarCentro') { salvarCentro(); return; }
+  if (id === 'cancelarCentro') { ui.cadEdit = null; render(); return; }
   if (id === 'addTipo') {
     const n = $('#t_nome').value.trim();
     if (!n) return toast('Informe o nome.', 'err');
