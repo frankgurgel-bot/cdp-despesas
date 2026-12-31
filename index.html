@@ -244,7 +244,7 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 <div class="versao-barra" id="versaoBarra">CDP v—</div>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.1.1';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -484,6 +484,33 @@ function pintarVersao(){
   document.title = 'CDP v' + APP_VERSION + ' — Controle de Despesas';
 }
 
+
+/* ============================================================
+   SINCRONIZAÇÃO AUTOMÁTICA
+   ------------------------------------------------------------
+   Faltavam no app v2: sem elas a senha definida para outra
+   pessoa era salva só neste aparelho e o outro aparelho dizia
+   que o usuário não tinha senha.
+   ============================================================ */
+let syncTimer = null;
+let ULTIMO_PULL = 0;
+
+function schedulePush(){
+  if (typeof syncReady !== 'function' || !syncReady()) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => { pushCloud(true); }, 1500);
+}
+
+/* busca o que os outros aparelhos lançaram, no máximo a cada 15s */
+function pullSePreciso(){
+  if (!SESSAO || !DEK_RAW) return;
+  if (typeof syncReady !== 'function' || !syncReady()) return;
+  const agora = Date.now();
+  if (agora - ULTIMO_PULL < 15000) return;
+  ULTIMO_PULL = agora;
+  pullCloud(true).then(ok => { if (ok && ui.tab) render(); }, () => {});
+}
+
 /* ============================================================
    INÍCIO DO APP
    ============================================================ */
@@ -508,6 +535,9 @@ function boot(){
   document.body.addEventListener('input', onInputHandler);
   document.body.addEventListener('change', onInputHandler);
   document.body.addEventListener('click', onClickHandler);
+
+  window.addEventListener('focus', pullSePreciso);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pullSePreciso(); });
 
   window.addEventListener('hashchange', () => {
     const t = location.hash.replace('#', '');
@@ -835,7 +865,13 @@ function juntarChaves(a, b){
   return Object.keys(map).map(k => map[k]);
 }
 
-function abrirModalSenha(u){
+function abrirModalSenha(userIdOuObjeto){
+  /* aceita tanto o id quanto o objeto: antes o botão passava o id e a senha
+     era gravada sem dono (userId undefined), então ninguém conseguia entrar */
+  const u = (userIdOuObjeto && typeof userIdOuObjeto === 'object')
+    ? userIdOuObjeto
+    : byId(db.users, String(userIdOuObjeto));
+  if (!u || !u.id) return toast('Usuário não encontrado.', 'err');
   MODAL_USER = u;
   const eu = SESSAO && SESSAO.userId === u.id;
   const temSenha = (db.chaves||[]).some(c=>c.userId===u.id);
@@ -863,7 +899,7 @@ function abrirModalSenha(u){
 
 async function salvarSenhaModal(){
   const u = MODAL_USER;
-  if (!u) return;
+  if (!u || !u.id) return toast('Usuário não encontrado.', 'err');
   const n1 = $('#m_nova').value, n2 = $('#m_nova2').value;
   const err = $('#modal_erro');
   if ((n1||'').length < 6) { err.textContent = 'A senha precisa de pelo menos 6 caracteres.'; return; }
@@ -1231,6 +1267,11 @@ function cadUsuarios(){
       <option value="membro">Membro (lança e vê tudo)</option>
       <option value="admin">Administrador (também gerencia)</option>
     </select></label>
+    <div class="grid2">
+      <label>Senha para entrar<input type="password" id="u_senha" autocomplete="new-password" placeholder="mínimo 6 caracteres"></label>
+      <label>Repita a senha<input type="password" id="u_senha2" autocomplete="new-password"></label>
+    </div>
+    <div class="hint mini">A pessoa entra com o <b>e-mail</b> ou com o <b>nome</b> cadastrado aqui, mais esta senha.</div>
     <button class="btn primary" id="addUser">Cadastrar pessoa</button>
   </div>
   <div class="card">${listaUsuarios()}</div>`;
@@ -2729,8 +2770,25 @@ function onClickHandler(ev){
     if (!em) return toast('Informe o e-mail.', 'err');
     if (!emailValido(em)) return toast('E-mail inválido.', 'err');
     if (db.users.some(x => normEmail(x.email) === em)) return toast('Já existe alguém com este e-mail.', 'err');
-    db.users.push(mark({ id: uid('u'), nome: n, email: em, cor: '#e07a5f', papel: $('#u_papel').value, criadoEm: new Date().toISOString() }));
-    saveLocal(); pushCloud(); render(); toast('Pessoa cadastrada. Toque em "senha" para definir a dela.'); return;
+    const s1 = ($('#u_senha') ? $('#u_senha').value : '') || '';
+    const s2 = ($('#u_senha2') ? $('#u_senha2').value : '') || '';
+    if (s1 || s2) {
+      if (s1.length < 6) return toast('A senha precisa de pelo menos 6 caracteres.', 'err');
+      if (s1 !== s2) return toast('As senhas não conferem.', 'err');
+    }
+    const novo = mark({ id: uid('u'), nome: n, email: em, cor: '#e07a5f', papel: $('#u_papel').value, criadoEm: new Date().toISOString() });
+    db.users.push(novo);
+    saveLocal();
+    if (s1) {
+      /* grava o embrulho da senha junto com o cadastro e envia para a nuvem */
+      redefinirSenha(novo.id, s1).then(async () => {
+        await pushCloud(true);
+        toast('Pessoa e senha cadastradas. Ela entra com o e-mail ou o nome.');
+        render();
+      }).catch(err => toast('Pessoa salva, mas a senha falhou: ' + err.message, 'err'));
+      return;
+    }
+    pushCloud(); render(); toast('Pessoa cadastrada. Toque em "senha" para definir a dela.'); return;
   }
   if (id === 'btnFiltrar') {
     const f = lerFiltrosHist();
@@ -3020,19 +3078,30 @@ function emailValido(e){
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normEmail(e));
 }
 /* procura pelo e-mail; quem ainda não tem e-mail entra pelo nome */
+/* compara nomes sem diferenciar maiúsculas nem acentos: "Veiculos" = "Veículos" */
+function semAcento(v){
+  return String(v || '').toLowerCase().trim()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+/* entrada do login: e-mail cadastrado OU nome cadastrado */
 function acharPorEmail(entrada){
   const e = normEmail(entrada);
   const lista = nomesDaBase();
   if (!e) return null;
-  /* 1) e-mail cadastrado */
+  /* 1) e-mail cadastrado (comparação exata, sem diferenciar maiúsculas) */
   const porEmail = lista.filter(u => u.email && normEmail(u.email) === e)[0];
   if (porEmail) return porEmail;
-  /* 2) base antiga, cadastrada só com nome: aceita o nome digitado */
-  const porNome = lista.filter(u => normEmail(u.nome) === e)[0];
+  /* 2) nome cadastrado — vale para qualquer pessoa, tenha e-mail ou não */
+  const alvo = semAcento(entrada);
+  const porNome = lista.filter(u => semAcento(u.nome) === alvo)[0];
   if (porNome) return porNome;
   /* 3) parte antes do @ igual ao nome (frank@gmail.com -> Frank) */
   const antes = e.indexOf('@') > 0 ? e.slice(0, e.indexOf('@')) : '';
-  if (antes) return lista.filter(u => !u.email && normEmail(u.nome) === antes)[0] || null;
+  if (antes) {
+    const a = lista.filter(u => semAcento(u.nome) === semAcento(antes))[0];
+    if (a) return a;
+  }
   return null;
 }
 
@@ -3151,8 +3220,12 @@ async function trocarMinhaSenha(senhaAtual, senhaNova){
 /* redefine a senha de outra pessoa (administrador) */
 async function redefinirSenha(userId, senhaNova){
   if (!ehAdmin()) throw new Error('só o administrador redefine senhas');
-  db.chaves = (db.chaves || []).filter(c => c.userId !== userId).concat([ await embrulharPara(senhaNova, userId) ]);
+  if (!userId) throw new Error('usuário inválido para a senha');
+  if (!byId(db.users, userId)) throw new Error('usuário não existe mais');
+  db.chaves = (db.chaves || []).filter(c => c.userId !== userId)
+    .concat([ await embrulharPara(senhaNova, userId) ]);
   await saveLocal();
+  if (typeof schedulePush === 'function') schedulePush();   /* leva a senha para os outros aparelhos */
 }
 
 
