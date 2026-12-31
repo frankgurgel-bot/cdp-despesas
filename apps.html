@@ -183,11 +183,26 @@ header{border-bottom:1px solid var(--line)}
 .melhor-linha:active{transform:scale(.99)}
 tr.fat-linha{cursor:pointer}
 tr.fat-linha:active{background:var(--bg2)}
+
+/* ---------- versão sempre visível ---------- */
+.versao-topo{font-size:10.5px;font-weight:700;letter-spacing:.3px;color:var(--accent);
+  background:rgba(90,190,140,.13);border:1px solid rgba(90,190,140,.35);
+  border-radius:999px;padding:2px 8px;margin-left:2px;font-variant-numeric:tabular-nums}
+.versao-barra{position:fixed;left:0;right:0;bottom:0;z-index:41;text-align:center;
+  font-size:10.5px;letter-spacing:.5px;color:var(--muted);
+  background:rgba(15,22,32,.96);border-top:1px solid var(--line);
+  padding:3px 8px calc(3px + env(safe-area-inset-bottom,0px));pointer-events:none}
+/* espaço para a barra não cobrir o conteúdo nem a navegação */
+body{padding-bottom:0}
+main{padding-bottom:96px}
+#tabs{bottom:20px !important}
+body.trancado .versao-barra{position:fixed}
+@media (min-height:720px){ #tabs{bottom:22px !important} }
 </style>
 </head>
 <body>
 <header>
-  <div class="brand"><span class="logo">◗</span>CDP</div>
+  <div class="brand"><span class="logo">◗</span>CDP<span class="versao-topo" id="versaoTopo">v—</span></div>
   <div class="sp"></div>
   <span class="dot dot-ok" id="syncDot" title="Salvo neste aparelho"></span>
   <button class="pill-instalar" data-instalar title="Instalar o app neste aparelho">Instalar</button>
@@ -196,9 +211,10 @@ tr.fat-linha:active{background:var(--bg2)}
 </header>
 <main id="view"></main>
 <nav id="tabs"></nav>
+<div class="versao-barra" id="versaoBarra">CDP v—</div>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '2.0.2';
+const APP_VERSION = '2.0.3';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -412,6 +428,19 @@ function vencimentoFatura(mk, cartaoId){
   return alvo + '-' + pad2(d);
 }
 
+/* escreve a versão no selo do cabeçalho, no rodapé e no título da página */
+function pintarVersao(){
+  const topo = document.getElementById('versaoTopo');
+  if (topo) topo.textContent = 'v' + APP_VERSION + (ehAdmin() ? ' · admin' : '');
+  const barra = document.getElementById('versaoBarra');
+  if (barra) {
+    const u = usuarioLogado();
+    barra.textContent = 'CDP v' + APP_VERSION + (u ? ' · ' + u.nome.split(' ')[0] : '') +
+      ' · ' + (provider() === 'supabase' ? 'sincronizado' : 'neste aparelho');
+  }
+  document.title = 'CDP v' + APP_VERSION + ' — Controle de Despesas';
+}
+
 /* ============================================================
    INÍCIO DO APP
    ============================================================ */
@@ -425,6 +454,7 @@ function boot(){
   }
   PAYLOAD = loadPayload();
   prepararInstalacao();
+  pintarVersao();
 
   const tabsEl = $('#tabs');
   if (tabsEl) {
@@ -830,6 +860,7 @@ function renderTrancado(){
   const v = document.getElementById('view');
   if (v) v.innerHTML = viewTrancado();
   ligarTelasLock();
+  if (typeof pintarVersao === 'function') pintarVersao();
   window.scrollTo(0,0);
 }
 
@@ -1645,6 +1676,7 @@ function faturaDoCartao(cartaoId, mes){
 }
 
 function drawFaturas(){
+  if (!$('#fatResult')) return;          /* nenhum cartão cadastrado */
   const sel = $('#fat_mes');
   const mes = sel ? sel.value : (ui.fat.mes || mkOf(todayISO()));
   ui.fat = { mes: mes, soAberto: $('#fat_soaberto') ? $('#fat_soaberto').checked : false };
@@ -1902,6 +1934,7 @@ function viewConsultas(){
 }
 
 function drawConsultas(){
+  if (!$('#csResumo')) return;          /* aba de consultas não está na tela */
   const c = ui.cons || {};
   const f = { ini: c.ini, fim: c.fim, base: 'despesa', tipoReg: 'D' };
   const lista = filtrar(f);
@@ -2087,7 +2120,7 @@ function render(){
   const el = $('#usrTrocar');
   if (el) el.innerHTML = u ? esc(u.nome.split(' ')[0]) : 'Usuário';
   atualizarBotoesInstalar();
-  document.title = 'CDP — Controle de Despesas';
+  pintarVersao();
   $$('#tabs .tab').forEach(b => b.classList.toggle('on', b.dataset.tab === ui.tab));
 
   const v = $('#view');
