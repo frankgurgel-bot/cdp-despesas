@@ -277,7 +277,7 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 <div class="versao-barra" id="versaoBarra">CDP v—</div>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '2.2.1';
+const APP_VERSION = '2.3.0';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -348,7 +348,8 @@ let ui = { tab: 'lancar', form: {}, hist: {}, rep: {}, cad: 'centros', fat: {}, 
 let cfg = { cloudUrl: '', token: '', lastSync: null, mode: 'local', provider: '', sbUrl: '', sbKey: '' };
 let MODAL_USER = null;
 let toastT = null;
-const COLS = ['users', 'responsaveis', 'centros', 'tipos', 'subtipos', 'formas', 'cartoes', 'lancamentos'];
+const COLS = ['users', 'responsaveis', 'centros', 'centrosReceita', 'tipos', 'subtipos',
+              'formas', 'cartoes', 'contas', 'aplicacoes', 'lancamentos', 'clientes', 'emprestimos'];
 
 const SB_PADRAO = {
   provider: 'supabase',
@@ -370,6 +371,10 @@ const SB_PADRAO = {
 const CENTROS_PADRAO = ['Frank', 'Clara', 'Filhos', 'Pais', 'Icavel', 'Assisvel',
                         'Auto Posto Icavel', 'Construção Clínica'];
 const RESPONSAVEIS_PADRAO = ['Frank', 'Clara', 'Filhos', 'Sogros'];
+
+/* centro de receita = de onde vêm os créditos */
+const RECEITAS_PADRAO = ['Aluguéis', 'Salários', 'Recebimento de empréstimos',
+                         'Aposentadoria', 'Vendas', 'Outros créditos'];
 
 const FORMAS_PADRAO = [
   { nome: 'Cartão de Crédito', credito: true },
@@ -393,10 +398,12 @@ const TIPOS_PADRAO = [
 function defaultDB(){
   const base = { version: 2, updatedAt: null, users: [], responsaveis: [], centros: [], tipos: [],
                  subtipos: [], formas: [], cartoes: [], lancamentos: [], faturasPago: {},
+                 centrosReceita: [], contas: [], aplicacoes: [], clientes: [], emprestimos: [],
                  deleted: [], config: { currentUser: '' } };
   base.centros = CENTROS_PADRAO.map((n, i) => ({ id: 'c_pad' + i, nome: n, tipo: 'pessoa' }));
   /* responsável = quem fez a despesa; começa com as pessoas da família */
   base.responsaveis = RESPONSAVEIS_PADRAO.map((n, i) => ({ id: 'r_pad' + i, nome: n }));
+  base.centrosReceita = RECEITAS_PADRAO.map((n, i) => ({ id: 'cr_pad' + i, nome: n }));
   base.formas  = FORMAS_PADRAO.map((f, i) => ({ id: 'f_' + i, nome: f.nome, credito: !!f.credito, debito: !!f.debito }));
   /* subtipos e sub-subtipos são cadastrados pelo usuário, dentro de cada centro:
      a base nova começa sem nenhum, para não impor uma classificação errada */
@@ -407,8 +414,12 @@ function defaultDB(){
 function migrate(o){
   const d = defaultDB();
   if (!o || typeof o !== 'object') return d;
-  ['users', 'responsaveis', 'centros', 'tipos', 'subtipos', 'formas', 'cartoes', 'lancamentos']
+  ['users', 'responsaveis', 'centros', 'centrosReceita', 'tipos', 'subtipos', 'formas',
+   'cartoes', 'contas', 'aplicacoes', 'lancamentos', 'clientes', 'emprestimos']
     .forEach(k => { if (!Array.isArray(o[k])) o[k] = []; });
+  if (!o.centrosReceita.length) {
+    o.centrosReceita = RECEITAS_PADRAO.map((n, i) => ({ id: 'cr_pad' + i, nome: n }));
+  }
   if (!o.faturasPago || typeof o.faturasPago !== 'object') o.faturasPago = {};
   if (!o.config) o.config = { currentUser: '' };
   o.deleted = Array.isArray(o.deleted) ? o.deleted : [];
@@ -490,6 +501,10 @@ function userName(id){ const u = byId(db.users, id); return u ? u.nome : '—'; 
 function centroName(id){ const c = byId(db.centros, id); return c ? c.nome : '—'; }
 function tipoName(id){ const t = byId(db.tipos || [], id); return t ? t.nome : '—'; }
 function subtipoName(id){ const s = byId(db.subtipos, id); return s ? s.nome : '—'; }
+function centroReceitaName(id){
+  const c = byId(db.centrosReceita || [], id);
+  return c ? c.nome : '—';
+}
 function respName(id){ const r = byId(db.responsaveis || [], id); return r ? r.nome : '—'; }
 function formaName(id){ const f = byId(db.formas, id); return f ? f.nome : '—'; }
 function cartaoName(id){ const c = byId(db.cartoes, id); return c ? c.nome : '—'; }
@@ -1086,11 +1101,15 @@ function ligarTelasLock(){
 function viewCadastros(){
   const sec = ui.cad || 'centros';
   const nav = [
-    ['centros','Centros'], ['subtipos','Subtipos'], ['responsaveis','Responsáveis'],
-    ['formas','Formas'], ['cartoes','Cartões'], ['usuarios','Usuários'], ['ajustes','Ajustes']
+    ['centros','Centros'], ['receitas','Centros de receita'], ['subtipos','Subtipos'],
+    ['responsaveis','Responsáveis'], ['formas','Formas'], ['cartoes','Cartões'],
+    ['contas','Contas'], ['aplicacoes','Aplicações'], ['usuarios','Usuários'], ['ajustes','Ajustes']
   ];
   let body = '';
   if (sec === 'centros')   body = cadCentros();
+  else if (sec === 'receitas') body = cadReceitas();
+  else if (sec === 'contas') body = cadContas();
+  else if (sec === 'aplicacoes') body = cadAplicacoes();
   else if (sec === 'responsaveis') body = cadResponsaveis();
   else if (sec === 'tipos')    body = cadTipos();
   else if (sec === 'subtipos') body = cadSubtipos();
@@ -1557,6 +1576,152 @@ function excluirResponsavel(id){
   saveLocal(); pushCloud(); toast('Responsável excluído.'); render();
 }
 
+/* ---------- centros de receita (de onde vêm os créditos) ---------- */
+function cadReceitas(){
+  const ed = ui.cadEdit && ui.cadEdit.kind === 'centrosReceita' ? byId(db.centrosReceita, ui.cadEdit.id) : null;
+  return `
+  <div class="card${ed ? ' editando' : ''}">
+    <b>${ed ? 'Alterar centro de receita' : 'Novo centro de receita'}</b>
+    <div class="hint">É a origem do dinheiro que entra: <b>Aluguéis</b>, <b>Salários</b>, <b>Recebimento de empréstimos</b>,
+      venda de algo. Serve para saber de onde vem cada crédito.</div>
+    <label>Nome<input id="cr_nome" placeholder="Ex.: Aluguéis" value="${esc(ed ? ed.nome : '')}" autocomplete="off"></label>
+    <div class="row">
+      <button class="btn primary" id="${ed ? 'salvarReceita' : 'addReceita'}">${ed ? 'Salvar alteração' : 'Adicionar'}</button>
+      ${ed ? '<button class="btn" id="cancelarReceita">Cancelar</button>' : ''}
+    </div>
+  </div>
+  <div class="card">
+    <b>Centros de receita</b>
+    ${listaReceitas()}
+  </div>`;
+}
+
+function listaReceitas(){
+  const arr = db.centrosReceita || [];
+  if (!arr.length) return '<div class="empty">Nenhum centro de receita.</div>';
+  return '<table class="tbl"><tbody>' + arr.map(r => {
+    const receitas = db.lancamentos.filter(l => l.tipo === 'R' && l.centroReceitaId === r.id);
+    const total = receitas.reduce((t, l) => t + l.valor, 0);
+    const emEdicao = ui.cadEdit && ui.cadEdit.kind === 'centrosReceita' && ui.cadEdit.id === r.id;
+    return '<tr' + (emEdicao ? ' class="em-edicao"' : '') + '><td><b>' + esc(r.nome) + '</b>' +
+      '<div class="mini muted">' + (receitas.length ? receitas.length + ' entrada(s) · ' + money(total) : 'sem entradas') + '</div></td>' +
+      '<td class="r nowrap">' +
+      '<button class="btn xs" data-editar="centrosReceita:' + r.id + '">✎</button>' +
+      (receitas.length
+        ? '<button class="btn xs" disabled data-bloqueadorec="' + r.id + '">🔒</button>'
+        : '<button class="btn xs danger" data-remover="centrosReceita:' + r.id + '">✕</button>') +
+      '</td></tr>';
+  }).join('') + '</tbody></table>' +
+  '<div class="hint mini">Um centro de receita com entradas não pode ser excluído.</div>';
+}
+
+function salvarReceita(){
+  const nome = ($('#cr_nome').value || '').trim();
+  if (!nome) return toast('Informe o nome.', 'err');
+  const ed = ui.cadEdit && ui.cadEdit.kind === 'centrosReceita' ? byId(db.centrosReceita, ui.cadEdit.id) : null;
+  const repetido = (db.centrosReceita || []).some(r =>
+    r.id !== (ed ? ed.id : '') && String(r.nome || '').trim().toLowerCase() === nome.toLowerCase());
+  if (repetido) return toast('Já existe um centro de receita com esse nome.', 'err');
+  if (ed) { ed.nome = nome; mark(ed); ui.cadEdit = null; toast('Centro de receita alterado.'); }
+  else {
+    db.centrosReceita = db.centrosReceita || [];
+    db.centrosReceita.push(mark({ id: uid('cr'), nome: nome }));
+    toast('Centro de receita criado.');
+  }
+  saveLocal(); pushCloud(); render();
+}
+
+function excluirReceita(id){
+  const r = byId(db.centrosReceita, id);
+  if (!r) return;
+  const usos = db.lancamentos.filter(l => l.centroReceitaId === id).length;
+  if (usos) return toast('Não dá para excluir: ' + usos + ' entrada(s) usam este centro.', 'err');
+  if (!confirmar('Excluir "' + r.nome + '"?')) return;
+  db.deleted = db.deleted || [];
+  db.deleted.push({ id: id, ts: new Date().toISOString() });
+  db.centrosReceita = db.centrosReceita.filter(x => x.id !== id);
+  saveLocal(); pushCloud(); render(); toast('Excluído.');
+}
+
+/* ---------- contas de banco e aplicações (para os extratos) ---------- */
+function cadContas(){
+  const ed = ui.cadEdit && ui.cadEdit.kind === 'contas' ? byId(db.contas, ui.cadEdit.id) : null;
+  return `
+  <div class="card${ed ? ' editando' : ''}">
+    <b>${ed ? 'Alterar conta' : 'Nova conta de banco'}</b>
+    <div class="hint">O banco ou a conta onde o dinheiro passa. Serve de base para o extrato.</div>
+    <div class="grid2">
+      <label>Nome<input id="ct_nome" placeholder="Ex.: Itaú Frank" value="${esc(ed ? ed.nome : '')}"></label>
+      <label>Banco<input id="ct_banco" placeholder="Ex.: Itaú" value="${esc(ed ? ed.banco || '' : '')}"></label>
+    </div>
+    <div class="row">
+      <button class="btn primary" id="${ed ? 'salvarConta' : 'addConta'}">${ed ? 'Salvar' : 'Adicionar conta'}</button>
+      ${ed ? '<button class="btn" id="cancelarConta">Cancelar</button>' : ''}
+    </div>
+  </div>
+  <div class="card"><b>Contas</b>${listaSimples('contas')}</div>`;
+}
+
+function cadAplicacoes(){
+  const ed = ui.cadEdit && ui.cadEdit.kind === 'aplicacoes' ? byId(db.aplicacoes, ui.cadEdit.id) : null;
+  return `
+  <div class="card${ed ? ' editando' : ''}">
+    <b>${ed ? 'Alterar aplicação' : 'Nova aplicação'}</b>
+    <div class="hint">Investimento: poupança, CDB, fundo, Tesouro...</div>
+    <div class="grid2">
+      <label>Nome<input id="ap_nome" placeholder="Ex.: CDB Itaú" value="${esc(ed ? ed.nome : '')}"></label>
+      <label>Instituição<input id="ap_inst" placeholder="Ex.: Itaú" value="${esc(ed ? ed.instituicao || '' : '')}"></label>
+    </div>
+    <div class="row">
+      <button class="btn primary" id="${ed ? 'salvarAplicacao' : 'addAplicacao'}">${ed ? 'Salvar' : 'Adicionar aplicação'}</button>
+      ${ed ? '<button class="btn" id="cancelarAplicacao">Cancelar</button>' : ''}
+    </div>
+  </div>
+  <div class="card"><b>Aplicações</b>${listaSimples('aplicacoes')}</div>`;
+}
+
+function listaSimples(kind){
+  const arr = db[kind] || [];
+  if (!arr.length) return '<div class="empty">Nada cadastrado.</div>';
+  return '<table class="tbl"><tbody>' + arr.map(x => {
+    const emEdicao = ui.cadEdit && ui.cadEdit.kind === kind && ui.cadEdit.id === x.id;
+    return '<tr' + (emEdicao ? ' class="em-edicao"' : '') + '><td><b>' + esc(x.nome) + '</b>' +
+      (x.banco || x.instituicao ? '<div class="mini muted">' + esc(x.banco || x.instituicao) + '</div>' : '') +
+      '</td><td class="r nowrap">' +
+      '<button class="btn xs" data-editar="' + kind + ':' + x.id + '">✎</button>' +
+      '<button class="btn xs danger" data-remover="' + kind + ':' + x.id + '">✕</button></td></tr>';
+  }).join('') + '</tbody></table>';
+}
+
+function salvarConta(){
+  const nome = ($('#ct_nome').value || '').trim();
+  if (!nome) return toast('Informe o nome.', 'err');
+  const ed = ui.cadEdit && ui.cadEdit.kind === 'contas' ? byId(db.contas, ui.cadEdit.id) : null;
+  if (ed) { ed.nome = nome; ed.banco = ($('#ct_banco').value || '').trim(); mark(ed); ui.cadEdit = null; }
+  else { db.contas = db.contas || []; db.contas.push(mark({ id: uid('ct'), nome: nome, banco: ($('#ct_banco').value || '').trim() })); }
+  saveLocal(); pushCloud(); render(); toast('Salvo.');
+}
+
+function salvarAplicacao(){
+  const nome = ($('#ap_nome').value || '').trim();
+  if (!nome) return toast('Informe o nome.', 'err');
+  const ed = ui.cadEdit && ui.cadEdit.kind === 'aplicacoes' ? byId(db.aplicacoes, ui.cadEdit.id) : null;
+  if (ed) { ed.nome = nome; ed.instituicao = ($('#ap_inst').value || '').trim(); mark(ed); ui.cadEdit = null; }
+  else { db.aplicacoes = db.aplicacoes || []; db.aplicacoes.push(mark({ id: uid('ap'), nome: nome, instituicao: ($('#ap_inst').value || '').trim() })); }
+  saveLocal(); pushCloud(); render(); toast('Salvo.');
+}
+
+function excluirSimples(kind, id){
+  const arr = db[kind] || [];
+  const x = byId(arr, id);
+  if (!x) return;
+  if (!confirmar('Excluir "' + x.nome + '"?')) return;
+  db.deleted = db.deleted || [];
+  db.deleted.push({ id: id, ts: new Date().toISOString() });
+  db[kind] = arr.filter(y => y.id !== id);
+  saveLocal(); pushCloud(); render(); toast('Excluído.');
+}
+
 
 /* ============================================================
    LANÇAR
@@ -1601,6 +1766,13 @@ function viewLancar(){
       <input type="text" id="f_desc" placeholder="Ex.: Compra no mercado" value="${esc(F.descricao || '')}">
     </label>
 
+    <div id="boxReceita" style="${F.tipoReg === 'R' ? '' : 'display:none'}">
+      <label>Centro de receita <span class="hint">(de onde veio o dinheiro)</span>
+        <select id="f_creceita">${opt(db.centrosReceita || [], F.centroReceitaId || '', c => c.nome, '—')}</select>
+      </label>
+    </div>
+
+    <div id="boxDespesa" style="${F.tipoReg === 'R' ? 'display:none' : ''}">
     <div class="grid2">
       <label>Responsável <span class="hint">(quem fez a despesa)</span>
         <select id="f_resp">${opt(db.responsaveis || [], F.responsavelId || '', r => r.nome, '—')}</select>
@@ -1625,6 +1797,8 @@ function viewLancar(){
             : '<option value="">—</option>'}
         </select>
       </label>
+    </div>
+
     </div>
 
     <div id="boxCartao" style="${ehCredito ? '' : 'display:none'}">
@@ -1696,6 +1870,7 @@ function formValues(){
     valor: num($('#f_valor').value),
     descricao: $('#f_desc').value.trim(),
     responsavelId: $('#f_resp') ? $('#f_resp').value : '',
+    centroReceitaId: $('#f_creceita') ? $('#f_creceita').value : '',
     centroId: $('#f_centro').value,
     formaId: $('#f_forma').value,
     subtipoId: $('#f_subtipo').value,
@@ -1734,8 +1909,13 @@ function salvarLancamento(){
   if (!f.data) return toast('Informe a data da despesa.', 'err');
   if (!f.valor) return toast('Informe o valor.', 'err');
   if (!f.descricao) return toast('Informe a descrição.', 'err');
-  if (!f.responsavelId) return toast('Escolha o responsável pela despesa.', 'err');
-  if (!f.centroId) return toast('Escolha o centro de despesa.', 'err');
+  const ehR = f.tipoReg === 'R';
+  if (ehR) {
+    if (!f.centroReceitaId) return toast('Escolha o centro de receita (de onde veio o dinheiro).', 'err');
+  } else {
+    if (!f.responsavelId) return toast('Escolha o responsável pela despesa.', 'err');
+    if (!f.centroId) return toast('Escolha o centro de despesa.', 'err');
+  }
   if (!f.formaId) return toast('Escolha a forma de pagamento.', 'err');
 
   const forma = byId(db.formas, f.formaId);
@@ -1756,6 +1936,14 @@ function salvarLancamento(){
       l.data = f.data;
       l.valor = f.valor;
       l.descricao = f.descricao;
+      if (f.tipoReg === 'R') {
+        l.tipo = 'R';
+        l.centroReceitaId = f.centroReceitaId;
+        l.centroId = ''; l.subtipoId = ''; l.sub2Id = '';
+      } else {
+        l.tipo = 'D';
+        l.centroReceitaId = '';
+      }
       l.responsavelId = f.responsavelId;
       l.centroId = f.centroId;
       l.formaId = f.formaId;
@@ -1807,6 +1995,24 @@ function salvarLancamento(){
     saveLocal(); pushCloud();
     ui.form = { responsavelId: f.responsavelId, centroId: f.centroId, formaId: f.formaId, tipoId: f.tipoId, data: f.data, tipoReg: f.tipoReg, cartaoId: f.cartaoId };
     toast('Lançado em ' + n + ' parcelas de ' + money(parcela) + '.');
+    render();
+    return;
+  }
+
+  if (f.tipoReg === 'R') {
+    db.lancamentos.push({
+      id: uid('l'), grupoId: '', tipo: 'R',
+      dataLancamento: agora, dataDespesa: f.data, data: f.data,
+      valor: f.valor, descricao: f.descricao,
+      responsavelId: f.responsavelId || '',
+      centroReceitaId: f.centroReceitaId,
+      centroId: '', subtipoId: '', sub2Id: '',
+      formaId: f.formaId, competencia: mk, parcela: '',
+      obs: f.obs, criadoEm: agora, updatedAt: agora
+    });
+    saveLocal(); pushCloud();
+    ui.form = { tipoReg: 'R', centroReceitaId: f.centroReceitaId, formaId: f.formaId, data: f.data };
+    toast('Receita lançada.');
     render();
     return;
   }
@@ -2399,6 +2605,7 @@ function viewRelatorios(){
       <button data-aba="tipo" class="${aba === 'tipo' ? 'on' : ''}">Por subtipo</button>
       <button data-aba="mes" class="${aba === 'mes' ? 'on' : ''}">Evolução</button>
       <button data-aba="consultas" class="${aba === 'consultas' ? 'on' : ''}">Consultas</button>
+      <button data-aba="extratos" class="${aba === 'extratos' ? 'on' : ''}">Extratos</button>
     </div>
     <div class="grid2">
       <label>De<input type="date" id="rp_ini" value="${esc(r.ini)}"></label>
@@ -2492,6 +2699,609 @@ function tabelaSimples(cabecalho, grupos, total){
       '<b>' + money(g.valor) + '</b></div>').join('') +
     '</div><table class="tbl"><tbody><tr class="tot"><td><b>Total</b></td>' +
     '<td class="r"><b>' + money(total) + '</b></td></tr></tbody></table></div>';
+}
+
+
+/* ============================================================
+   EMPRÉSTIMOS — dinheiro emprestado a terceiros
+   ------------------------------------------------------------
+   Menus: Clientes, Negociação, Empréstimos (carteira).
+   Na negociação a pessoa informa valor total, juros (padrão 5%),
+   e escolhe o VALOR DA PARCELA ou o PRAZO. O cálculo é por juros
+   COMPOSTOS sobre o valor total, e o sistema mostra a planilha
+   parcela a parcela antes de gravar.
+   ============================================================ */
+
+const JUROS_PADRAO = 5;
+
+/* ---------- clientes ---------- */
+function viewClientes(){
+  const ed = ui.cli && ui.cli.edit ? byId(db.clientes, ui.cli.edit) : null;
+  const busca = (ui.cli && ui.cli.busca) || '';
+  const lista = (db.clientes || []).filter(c =>
+    !busca || String(c.nome || '').toLowerCase().indexOf(busca.toLowerCase()) >= 0 ||
+    String(c.email || '').toLowerCase().indexOf(busca.toLowerCase()) >= 0);
+
+  return `
+  <div class="card${ed ? ' editando' : ''}">
+    <b>${ed ? 'Alterar cliente' : 'Novo cliente'}</b>
+    <label>Nome<input id="cl_nome" placeholder="Nome de quem pegou o empréstimo" value="${esc(ed ? ed.nome : '')}" autocomplete="off"></label>
+    <div class="grid2">
+      <label>Telefone / WhatsApp<input id="cl_tel" inputmode="tel" placeholder="(88) 9 9999-9999" value="${esc(ed ? ed.telefone || '' : '')}"></label>
+      <label>CPF / documento<input id="cl_doc" inputmode="numeric" placeholder="opcional" value="${esc(ed ? ed.doc || '' : '')}"></label>
+    </div>
+    <label>E-mail<input id="cl_email" type="email" inputmode="email" autocapitalize="none" placeholder="opcional" value="${esc(ed ? ed.email || '' : '')}"></label>
+    <label>Observação<input id="cl_obs" placeholder="endereço, referência..." value="${esc(ed ? ed.obs || '' : '')}"></label>
+    <div class="row">
+      <button class="btn primary" id="${ed ? 'salvarCliente' : 'addCliente'}">${ed ? 'Salvar alteração' : 'Cadastrar cliente'}</button>
+      ${ed ? '<button class="btn" id="cancelarCliente">Cancelar</button>' : ''}
+    </div>
+  </div>
+  <div class="card">
+    <div class="row between"><b>Clientes</b><span class="mini muted">${(db.clientes || []).length}</span></div>
+    <label>Buscar<input type="text" id="cl_busca" placeholder="nome ou e-mail" value="${esc(busca)}"></label>
+    ${listaClientes(lista)}
+  </div>`;
+}
+
+function listaClientes(lista){
+  if (!lista.length) return '<div class="empty">Nenhum cliente cadastrado.</div>';
+  return '<table class="tbl"><tbody>' + lista.map(c => {
+    const emps = (db.emprestimos || []).filter(e => e.clienteId === c.id);
+    const aberto = emps.filter(e => !emprestimoQuitado(e)).reduce((t, e) => t + saldoDevedor(e), 0);
+    const n = emps.length;
+    return '<tr><td><b>' + esc(c.nome) + '</b>' +
+      '<div class="mini muted">' + [c.telefone, c.email, c.doc].filter(Boolean).map(esc).join(' · ') + '</div>' +
+      (n ? '<div class="mini ' + (aberto > 0 ? 'warn' : 'ok') + '">' + n + ' empréstimo(s) · ' +
+        (aberto > 0 ? 'saldo ' + money(aberto) : 'tudo quitado') + '</div>' : '<div class="mini muted">sem empréstimos</div>') +
+      '</td><td class="r nowrap">' +
+      '<button class="btn xs" data-novoemp="' + c.id + '">+ empréstimo</button>' +
+      '<button class="btn xs" data-editarcli="' + c.id + '">✎</button>' +
+      '<button class="btn xs danger" data-removercli="' + c.id + '">✕</button>' +
+      '</td></tr>';
+  }).join('') + '</tbody></table>';
+}
+
+function salvarCliente(){
+  const nome = ($('#cl_nome').value || '').trim();
+  if (!nome) return toast('Informe o nome.', 'err');
+  const ed = ui.cli && ui.cli.edit ? byId(db.clientes, ui.cli.edit) : null;
+  const dados = {
+    nome: nome,
+    telefone: ($('#cl_tel').value || '').trim(),
+    doc: ($('#cl_doc').value || '').trim(),
+    email: ($('#cl_email').value || '').trim(),
+    obs: ($('#cl_obs').value || '').trim()
+  };
+  if (ed) {
+    Object.assign(ed, dados); mark(ed);
+    ui.cli.edit = null;
+    toast('Cliente alterado.');
+  } else {
+    db.clientes = db.clientes || [];
+    db.clientes.push(mark(Object.assign({ id: uid('cli'), criadoEm: new Date().toISOString() }, dados)));
+    toast('Cliente cadastrado.');
+  }
+  saveLocal(); pushCloud(); render();
+}
+
+function excluirCliente(id){
+  const c = byId(db.clientes, id);
+  if (!c) return;
+  const emps = (db.emprestimos || []).filter(e => e.clienteId === id);
+  if (emps.length) return toast('Não dá para excluir: há ' + emps.length + ' empréstimo(s) deste cliente.', 'err');
+  if (!confirmar('Excluir o cliente "' + c.nome + '"?')) return;
+  db.deleted = db.deleted || [];
+  db.deleted.push({ id: id, ts: new Date().toISOString() });
+  db.clientes = db.clientes.filter(x => x.id !== id);
+  saveLocal(); pushCloud(); render(); toast('Cliente excluído.');
+}
+
+/* ============================================================
+   CÁLCULO DA NEGOCIAÇÃO — juros compostos
+   ------------------------------------------------------------
+   O valor total é o principal. Os juros incidem sobre ele de
+   forma composta por mês. Com o valor da parcela descobrimos
+   quantas parcelas fecham a dívida; com o prazo, descobrimos o
+   valor da parcela.
+   ============================================================ */
+function prestacao(principal, taxaMes, n){
+  if (!n || n < 1) return 0;
+  if (!taxaMes) return principal / n;
+  const f = Math.pow(1 + taxaMes, n);
+  return principal * (taxaMes * f) / (f - 1);
+}
+/* quantas parcelas de "parcela" quitam o principal (juros compostos) */
+function parcelasPorValor(principal, taxaMes, parcela){
+  if (!parcela || parcela <= 0) return 0;
+  if (!taxaMes) return Math.ceil(principal / parcela);
+  const juros = principal * taxaMes;
+  if (parcela <= juros) return 0;             /* nunca quita */
+  return Math.ceil(-Math.log(1 - juros / parcela) / Math.log(1 + taxaMes));
+}
+
+/* planilha completa: parcela, juros do mês, amortização e saldo */
+function planilhaEmprestimo(principal, taxaPct, n, parecelaFixa){
+  const taxa = (Number(taxaPct) || 0) / 100;
+  n = Math.max(1, Math.floor(n) || 1);
+  const parcela = parecelaFixa && parecelaFixa > 0 ? parecelaFixa : prestacao(principal, taxa, n);
+  const linhas = [];
+  let saldo = principal, totalJuros = 0, totalPago = 0;
+  for (let i = 1; i <= n && saldo > 0.005; i++) {
+    const juros = saldo * taxa;
+    let amort = parcela - juros;
+    let pago = parcela;
+    if (i === n || amort >= saldo) {          /* última parcela ajusta o resto */
+      amort = saldo;
+      pago = saldo + juros;
+    }
+    saldo = Math.max(0, saldo - amort);
+    totalJuros += juros;
+    totalPago += pago;
+    linhas.push({
+      n: i,
+      parcela: Math.round(pago * 100) / 100,
+      juros: Math.round(juros * 100) / 100,
+      amortizacao: Math.round(amort * 100) / 100,
+      saldo: Math.round(saldo * 100) / 100
+    });
+  }
+  return {
+    linhas: linhas,
+    parcela: linhas.length ? (parecelaFixa || linhas[0].parcela) : 0,
+    totalJuros: Math.round(totalJuros * 100) / 100,
+    totalPago: Math.round(totalPago * 100) / 100,
+    n: linhas.length
+  };
+}
+
+/* ---------- negociação ---------- */
+function viewNegociacao(){
+  const n = ui.neg || {};
+  const clientes = db.clientes || [];
+  const plano = n.resultado || null;
+  const cli = n.clienteId || (ui.negCliente || '');
+
+  return `
+  <div class="card">
+    <b>Negociação</b>
+    <div class="hint">Juros <b>compostos</b> ao mês sobre o valor total do empréstimo. Escolha o valor da parcela
+      <b>ou</b> o prazo — o sistema calcula o outro e mostra a planilha.</div>
+    <label>Cliente
+      ${clientes.length
+        ? '<select id="ng_cliente">' + opt(clientes, cli, c => c.nome, '—') + '</select>'
+        : '<div class="hint err">Cadastre um cliente primeiro (aba Clientes).</div>'}
+    </label>
+    <div class="grid2">
+      <label>Data do empréstimo<input type="date" id="ng_data" value="${esc(n.data || todayISO())}"></label>
+      <label>Valor total (R$)<input id="ng_valor" inputmode="decimal" placeholder="0,00" value="${esc(n.valorTxt || (n.valor ? String(n.valor) : ''))}"></label>
+    </div>
+    <div class="grid2">
+      <label>Juros ao mês (%)<input id="ng_juros" inputmode="decimal" value="${esc(n.jurosTxt || n.juros || JUROS_PADRAO)}"></label>
+      <label>Primeira parcela<input type="date" id="ng_primeira" value="${esc(n.primeira || proximoMesISO())}"></label>
+    </div>
+
+    <b>Como calcular</b>
+    <div class="seg small" id="segModo">
+      <button data-modo="parcela" class="${n.modo === 'prazo' ? '' : 'on'}">Pelo valor da parcela</button>
+      <button data-modo="prazo" class="${n.modo === 'prazo' ? 'on' : ''}">Pelo prazo</button>
+    </div>
+    <div class="grid2">
+      <label>Valor da parcela (R$)
+        <input id="ng_parcela" inputmode="decimal" placeholder="0,00" value="${esc(n.parcelaTxt || (n.parcela ? String(n.parcela) : ''))}"
+          ${n.modo === 'prazo' ? 'disabled' : ''}></label>
+      <label>Prazo (nº de parcelas)
+        <input id="ng_prazo" inputmode="numeric" placeholder="ex.: 12" value="${esc(n.prazoTxt || (n.prazo ? String(n.prazo) : ''))}"
+          ${n.modo === 'prazo' ? '' : 'disabled'}></label>
+    </div>
+    <label>Observação<input id="ng_obs" placeholder="combinado, garantia..." value="${esc(n.obs || '')}"></label>
+    <div class="row">
+      <button class="btn primary" id="btnCalcular">Calcular</button>
+      <button class="btn" id="btnSalvarEmp">Salvar empréstimo</button>
+    </div>
+  </div>
+  <div id="ngResultado">${plano ? htmlPlanilha(plano, n) : ''}</div>`;
+}
+
+/* soma um mês a uma data ISO, mantendo o dia quando existe */
+function proximoMesISO(){
+  const d = new Date();
+  d.setMonth(d.getMonth() + 1);
+  return ymd(d);
+}
+function vencimentoParcela(dataISO, indice){
+  const p = String(dataISO || todayISO()).split('-').map(Number);
+  const d = new Date(p[0], p[1] - 1 + indice, p[2]);
+  return ymd(d);
+}
+
+function htmlPlanilha(plano, n){
+  const principal = num(n.valor);
+  return `
+  <div class="kpis">
+    <div class="kpi"><span>Valor emprestado</span><b>${money(principal)}</b><i>${esc(n.juros || JUROS_PADRAO)}% ao mês</i></div>
+    <div class="kpi"><span>Parcela</span><b>${money(plano.parcela)}</b><i>${plano.n}x</i></div>
+    <div class="kpi"><span>Total de juros</span><b class="warn">${money(plano.totalJuros)}</b>
+      <i>${pctStr(principal ? plano.totalJuros / principal * 100 : 0)} do valor</i></div>
+    <div class="kpi"><span>Total a receber</span><b class="ok">${money(plano.totalPago)}</b><i>até ${fmtD(vencimentoParcela(n.primeira, plano.n - 1))}</i></div>
+  </div>
+  <div class="card">
+    <div class="row between"><b>Planilha de pagamento</b>
+      <button class="btn xs" id="btnZapPlanilha">WhatsApp</button></div>
+    <div class="tabela-rolagem">
+      <table class="tbl planilha">
+        <thead><tr><th>#</th><th>Vencimento</th><th class="r">Parcela</th>
+          <th class="r">Juros</th><th class="r">Amortiza</th><th class="r">Saldo</th></tr></thead>
+        <tbody>${plano.linhas.map(l =>
+          '<tr><td>' + l.n + '</td>' +
+          '<td class="mini">' + fmtD(vencimentoParcela(n.primeira, l.n - 1)) + '</td>' +
+          '<td class="r"><b>' + money(l.parcela) + '</b></td>' +
+          '<td class="r mini">' + money(l.juros) + '</td>' +
+          '<td class="r mini">' + money(l.amortizacao) + '</td>' +
+          '<td class="r mini">' + money(l.saldo) + '</td></tr>').join('')}
+        </tbody>
+        <tfoot><tr class="tot"><td colspan="2"><b>Total</b></td>
+          <td class="r"><b>${money(plano.totalPago)}</b></td>
+          <td class="r">${money(plano.totalJuros)}</td><td colspan="2"></td></tr></tfoot>
+      </table>
+    </div>
+  </div>`;
+}
+
+function calcularNegociacao(){
+  const n = ui.neg || (ui.neg = {});
+  n.clienteId = $('#ng_cliente') ? $('#ng_cliente').value : '';
+  n.data = $('#ng_data').value;
+  n.valorTxt = $('#ng_valor').value;
+  n.jurosTxt = $('#ng_juros').value;
+  n.primeira = $('#ng_primeira').value;
+  n.parcelaTxt = $('#ng_parcela').value;
+  n.prazoTxt = $('#ng_prazo').value;
+  n.obs = ($('#ng_obs').value || '').trim();
+  n.valor = num(n.valorTxt);
+  n.juros = num(n.jurosTxt) || JUROS_PADRAO;
+  n.parcela = num(n.parcelaTxt);
+  n.prazo = num(n.prazoTxt);
+  ui.neg = n;
+
+  if (!n.valor) return toast('Informe o valor total do empréstimo.', 'err');
+  if (!n.clienteId) return toast('Escolha o cliente.', 'err');
+  if (!n.primeira) n.primeira = proximoMesISO();
+
+  const taxa = n.juros / 100;
+  let plano;
+  if (n.modo === 'prazo') {
+    if (!n.prazo) return toast('Informe o prazo em parcelas.', 'err');
+    plano = planilhaEmprestimo(n.valor, n.juros, n.prazo);
+    n.parcela = plano.parcela;
+  } else {
+    if (!n.parcela) return toast('Informe o valor da parcela.', 'err');
+    if (n.parcela <= n.valor * taxa) {
+      return toast('Essa parcela não paga nem os juros do mês (' + money(n.valor * taxa) + '). Aumente o valor.', 'err');
+    }
+    const qtd = parcelasPorValor(n.valor, taxa, n.parcela);
+    plano = planilhaEmprestimo(n.valor, n.juros, qtd, n.parcela);
+    n.prazo = qtd;
+  }
+  n.resultado = plano;
+  ui.neg = n;
+  render();
+}
+
+function salvarEmprestimo(){
+  const n = ui.neg || {};
+  if (!n.resultado) return toast('Calcule primeiro.', 'err');
+  if (!n.clienteId) return toast('Escolha o cliente.', 'err');
+  const cli = byId(db.clientes, n.clienteId);
+  if (!cli) return toast('Cliente não encontrado.', 'err');
+
+  db.emprestimos = db.emprestimos || [];
+  db.emprestimos.push(mark({
+    id: uid('emp'), clienteId: n.clienteId, clienteNome: cli.nome,
+    data: n.data || todayISO(), principal: n.valor, jurosMes: n.juros,
+    n: n.resultado.n, parcela: n.resultado.parcela,
+    primeira: n.primeira, obs: n.obs || '',
+    totalJuros: n.resultado.totalJuros, totalPago: n.resultado.totalPago,
+    planilha: n.resultado.linhas,
+    recebimentos: []
+  }));
+  saveLocal(); pushCloud();
+  ui.neg = { modo: n.modo, juros: n.juros };
+  toast('Empréstimo salvo.');
+  go('emprestimos');
+}
+
+/* ============================================================
+   CARTEIRA DE EMPRÉSTIMOS
+   ============================================================ */
+function emprestimoQuitado(e){
+  const recebido = (e.recebimentos || []).reduce((t, r) => t + (Number(r.valor) || 0), 0);
+  return recebido >= (e.totalPago || 0) - 0.01;
+}
+function totalRecebido(e){
+  return (e.recebimentos || []).reduce((t, r) => t + (Number(r.valor) || 0), 0);
+}
+function saldoDevedor(e){
+  return Math.max(0, (e.totalPago || 0) - totalRecebido(e));
+}
+function parcelasPagas(e){
+  return (e.recebimentos || []).length;
+}
+
+function viewEmprestimos(){
+  const lista = (db.emprestimos || []).slice().sort((a, b) => (b.data || '').localeCompare(a.data || ''));
+  const aberto = lista.filter(e => !emprestimoQuitado(e));
+  const totalAberto = aberto.reduce((t, e) => t + saldoDevedor(e), 0);
+  const totalEmprestado = lista.reduce((t, e) => t + (e.principal || 0), 0);
+
+  return `
+  <div class="kpis">
+    <div class="kpi"><span>A receber</span><b class="warn">${money(totalAberto)}</b><i>${aberto.length} empréstimo(s) em aberto</i></div>
+    <div class="kpi"><span>Já emprestado</span><b>${money(totalEmprestado)}</b><i>${lista.length} no total</i></div>
+  </div>
+  <div class="card">
+    <div class="row between"><b>Empréstimos</b>
+      <button class="btn xs primary" id="btnIrNegociar">+ nova negociação</button></div>
+    ${lista.length ? '<table class="tbl"><tbody>' + lista.map(e => {
+      const saldo = saldoDevedor(e);
+      const pago = totalRecebido(e);
+      const pct = e.totalPago ? Math.round(pago / e.totalPago * 100) : 0;
+      return '<tr><td><b>' + esc(e.clienteNome || clienteNome(e.clienteId)) + '</b>' +
+        '<div class="mini muted">' + money(e.principal) + ' · ' + e.jurosMes + '% ao mês · ' +
+          (e.n || 0) + 'x de ' + money(e.parcela) + '</div>' +
+        '<div class="barra-prog"><i style="width:' + pct + '%"></i></div>' +
+        '<div class="mini ' + (saldo > 0 ? 'warn' : 'ok') + '">' +
+          (saldo > 0 ? 'falta ' + money(saldo) + ' · ' + parcelasPagas(e) + '/' + e.n + ' parcelas'
+                     : 'quitado') + '</div>' +
+        '</td><td class="r nowrap">' +
+        '<button class="btn xs" data-abriremp="' + e.id + '">abrir</button>' +
+        '</td></tr>';
+    }).join('') + '</tbody></table>' : '<div class="empty">Nenhum empréstimo ainda.</div>'}
+  </div>
+  <div id="empDetalhe"></div>`;
+}
+
+function clienteNome(id){
+  const c = byId(db.clientes || [], id);
+  return c ? c.nome : '—';
+}
+
+function abrirEmprestimo(id){
+  const e = byId(db.emprestimos || [], id);
+  if (!e) return;
+  const recebido = totalRecebido(e);
+  const saldo = saldoDevedor(e);
+  const pago = parcelasPagas(e);
+
+  const el = $('#empDetalhe');
+  if (!el) return;
+  el.innerHTML = `
+  <div class="card">
+    <div class="row between"><b>${esc(e.clienteNome || clienteNome(e.clienteId))}</b>
+      <button class="btn xs" id="empZap">WhatsApp</button></div>
+    <div class="hint">${money(e.principal)} emprestado em ${fmtD(e.data)} · ${e.jurosMes}% ao mês ·
+      ${e.n}x de ${money(e.parcela)}</div>
+    <div class="kpis">
+      <div class="kpi"><span>Recebido</span><b class="ok">${money(recebido)}</b><i>${pago} parcelas</i></div>
+      <div class="kpi"><span>Saldo a receber</span><b class="${saldo > 0 ? 'warn' : 'ok'}">${money(saldo)}</b>
+        <i>${saldo > 0 ? 'em aberto' : 'quitado'}</i></div>
+    </div>
+    <div class="row">
+      <button class="btn primary" id="empReceber"${saldo > 0 ? '' : ' disabled'}>Registrar recebimento</button>
+      <button class="btn" id="empExcluir">Excluir empréstimo</button>
+    </div>
+    <div class="tabela-rolagem">
+      <table class="tbl planilha">
+        <thead><tr><th>#</th><th>Vencimento</th><th class="r">Parcela</th><th>Situação</th></tr></thead>
+        <tbody>${(e.planilha || []).map(l => {
+          const rec = (e.recebimentos || []).filter(r => r.parcela === l.n)[0];
+          return '<tr><td>' + l.n + '</td>' +
+            '<td class="mini">' + fmtD(vencimentoParcela(e.primeira, l.n - 1)) + '</td>' +
+            '<td class="r"><b>' + money(l.parcela) + '</b></td>' +
+            '<td>' + (rec ? '<span class="ok mini">recebida ' + fmtD(rec.data) + '</span>'
+                          : '<span class="muted mini">em aberto</span>') + '</td></tr>';
+        }).join('')}</tbody>
+      </table>
+    </div>
+  </div>`;
+
+  $('#empReceber').onclick = () => {
+    const prox = (e.recebimentos || []).length + 1;
+    const linha = (e.planilha || []).filter(l => l.n === prox)[0];
+    const valor = linha ? linha.parcela : saldo;
+    const d = window.prompt('Data do recebimento (AAAA-MM-DD):', todayISO());
+    if (d === null) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.trim())) return toast('Use o formato AAAA-MM-DD.', 'err');
+    const v = window.prompt('Valor recebido (R$):', String(valor).replace('.', ','));
+    if (v === null) return;
+    e.recebimentos = e.recebimentos || [];
+    e.recebimentos.push({ parcela: prox, data: d.trim(), valor: num(v) });
+    mark(e); saveLocal(); pushCloud();
+    toast('Recebimento registrado.');
+    render(); abrirEmprestimo(id);
+  };
+  $('#empExcluir').onclick = () => {
+    if (!confirmar('Excluir este empréstimo de ' + (e.clienteNome || '') + '?')) return;
+    db.deleted = db.deleted || [];
+    db.deleted.push({ id: id, ts: new Date().toISOString() });
+    db.emprestimos = db.emprestimos.filter(x => x.id !== id);
+    saveLocal(); pushCloud(); render(); toast('Empréstimo excluído.');
+  };
+  $('#empZap').onclick = () => {
+    const t = 'Empréstimo — ' + (e.clienteNome || '');
+    const linhas = [
+      'Valor: ' + money(e.principal),
+      'Juros: ' + e.jurosMes + '% ao mês',
+      'Parcelas: ' + e.n + 'x de ' + money(e.parcela),
+      'Total a pagar: ' + money(e.totalPago),
+      'Já recebido: ' + money(recebido),
+      'Saldo: ' + money(saldo)
+    ];
+    abrirEnvioZap(t, textoZap(t, linhas));
+  };
+  window.scrollTo(0, document.body.scrollHeight);
+}
+
+/* ============================================================
+   MENU EMPRÉSTIMOS (abas)
+   ============================================================ */
+function viewEmprestimoMenu(){
+  const aba = ui.empAba || 'carteira';
+  const nav = [['carteira', 'Empréstimos'], ['negociacao', 'Negociação'], ['clientes', 'Clientes']];
+  let corpo = '';
+  if (aba === 'negociacao') corpo = viewNegociacao();
+  else if (aba === 'clientes') corpo = viewClientes();
+  else corpo = viewEmprestimos();
+  return '<div class="card"><div class="seg small wrap" id="segEmp">' +
+    nav.map(x => '<button data-empaba="' + x[0] + '" class="' + (x[0] === aba ? 'on' : '') + '">' + x[1] + '</button>').join('') +
+    '</div></div>' + corpo;
+}
+
+
+/* ============================================================
+   EXTRATOS
+   Três origens: faturas dos cartões, extratos de bancos pessoais
+   e extratos de aplicações. Cada uma mostra mês a mês.
+   ============================================================ */
+
+function viewExtratos(){
+  const t = ui.ext || 'cartoes';
+  const nav = [['cartoes', 'Cartões'], ['bancos', 'Bancos'], ['aplicacoes', 'Aplicações']];
+  let corpo = '';
+  if (t === 'bancos') corpo = extratoBancos();
+  else if (t === 'aplicacoes') corpo = extratoAplicacoes();
+  else corpo = extratoCartoes();
+  return '<div class="card"><div class="seg small wrap" id="segExt">' +
+    nav.map(x => '<button data-ext="' + x[0] + '" class="' + (x[0] === t ? 'on' : '') + '">' + x[1] + '</button>').join('') +
+    '</div></div>' + corpo;
+}
+
+function mesExtrato(){
+  const hoje = mkOf(todayISO());
+  return (ui.extMes) || hoje;
+}
+
+function seletorMes(id){
+  const hoje = mkOf(todayISO());
+  const mks = [];
+  for (let i = -24; i <= 6; i++) mks.push(addMonths(hoje, i));
+  return '<select id="' + id + '">' +
+    mks.map(m => '<option value="' + m + '"' + (m === mesExtrato() ? ' selected' : '') + '>' +
+      mlabFull(m) + '</option>').join('') + '</select>';
+}
+
+/* ---------- faturas dos cartões ---------- */
+function extratoCartoes(){
+  const mes = mesExtrato();
+  if (!db.cartoes.length) {
+    return '<div class="card"><b>Faturas dos cartões</b><div class="hint">Cadastre um cartão em Cadastros → Cartões.</div></div>';
+  }
+  const linhas = db.cartoes.map(c => {
+    const f = faturaDoCartao(c.id, mes);
+    return { c: c, f: f };
+  });
+  const soma = linhas.reduce((t, x) => t + x.f.total, 0);
+
+  return `
+  <div class="card">
+    <label>Mês da fatura${seletorMes('ext_mes')}</label>
+    <div class="hint">É o extrato do cartão: tudo o que caiu nesta fatura, com o vencimento e a situação.</div>
+  </div>
+  <div class="card">
+    <div class="row between"><b>${mlabFull(mes)}</b>
+      <button class="btn xs" id="extZapCartoes">WhatsApp</button></div>
+    <table class="tbl"><tbody>
+      ${linhas.map(x => '<tr class="fat-linha" data-extcartao="' + x.c.id + '">' +
+        '<td><b>' + esc(x.c.nome) + '</b>' +
+          '<div class="mini muted">' + x.f.itens.length + ' itens · vence ' + fmtDM(x.f.venc) + '</div>' +
+          '<div class="mini ' + (x.f.pago ? 'ok' : 'warn') + '">' + (x.f.pago ? 'paga' : 'em aberto') + '</div></td>' +
+        '<td class="r"><b>' + money(x.f.total) + '</b></td></tr>').join('')}
+      <tr class="tot"><td><b>Total</b></td><td class="r"><b>${money(soma)}</b></td></tr>
+    </tbody></table>
+  </div>
+  <div id="extDetalhe"></div>`;
+}
+
+/* ---------- bancos pessoais ---------- */
+function extratoBancos(){
+  const mes = mesExtrato();
+  const contas = db.contas || [];
+  return `
+  <div class="card">
+    <b>Extratos de bancos</b>
+    <div class="hint">Cada banco ou conta aparece com o que entrou, o que saiu e o saldo do mês.
+      Os lançamentos contam pela conta escolhida neles.</div>
+    <label>Mês${seletorMes('ext_mes')}</label>
+  </div>
+  ${contas.length ? contas.map(c => {
+    const itens = db.lancamentos.filter(l => l.contaId === c.id && mkOf(l.dataDespesa) === mes);
+    const entrou = itens.filter(l => l.tipo === 'R').reduce((t, l) => t + l.valor, 0);
+    const saiu = itens.filter(l => l.tipo !== 'R').reduce((t, l) => t + l.valor, 0);
+    return '<div class="card"><div class="row between"><b>' + esc(c.nome) + '</b>' +
+      '<button class="btn xs" data-extconta="' + c.id + '">abrir</button></div>' +
+      '<div class="kpis"><div class="kpi"><span>Entrou</span><b class="ok">' + money(entrou) + '</b></div>' +
+      '<div class="kpi"><span>Saiu</span><b class="warn">' + money(saiu) + '</b></div></div>' +
+      '<div class="hint mini">Saldo do mês: <b>' + money(entrou - saiu) + '</b> · ' + itens.length + ' movimento(s)</div></div>';
+  }).join('') : '<div class="card"><div class="empty">Cadastre as contas em Cadastros → Contas de banco.</div></div>'}
+  <div id="extDetalhe"></div>`;
+}
+
+/* ---------- aplicações ---------- */
+function extratoAplicacoes(){
+  const mes = mesExtrato();
+  const apps = db.aplicacoes || [];
+  return `
+  <div class="card">
+    <b>Extratos de aplicações</b>
+    <div class="hint">Investimentos: quanto rendeu, quanto entrou e quanto saiu no mês.</div>
+    <label>Mês${seletorMes('ext_mes')}</label>
+  </div>
+  ${apps.length ? apps.map(a => {
+    const itens = db.lancamentos.filter(l => l.aplicacaoId === a.id && mkOf(l.dataDespesa) === mes);
+    const rendeu = itens.filter(l => l.tipo === 'R').reduce((t, l) => t + l.valor, 0);
+    const saiu = itens.filter(l => l.tipo !== 'R').reduce((t, l) => t + l.valor, 0);
+    return '<div class="card"><div class="row between"><b>' + esc(a.nome) + '</b>' +
+      '<button class="btn xs" data-extapp="' + a.id + '">abrir</button></div>' +
+      '<div class="hint mini">Rendimento/entrada: <b class="ok">' + money(rendeu) + '</b> · ' +
+      'saída: <b class="warn">' + money(saiu) + '</b></div></div>';
+  }).join('') : '<div class="card"><div class="empty">Cadastre as aplicações em Cadastros → Aplicações.</div></div>'}
+  <div id="extDetalhe"></div>`;
+}
+
+/* extrato detalhado de uma conta ou aplicação */
+function abrirExtratoDetalhe(campo, id, nome){
+  const mes = mesExtrato();
+  const itens = db.lancamentos.filter(l => l[campo] === id && mkOf(l.dataDespesa) === mes)
+    .sort((a, b) => (a.dataDespesa || '').localeCompare(b.dataDespesa || ''));
+  const entrou = itens.filter(l => l.tipo === 'R').reduce((t, l) => t + l.valor, 0);
+  const saiu = itens.filter(l => l.tipo !== 'R').reduce((t, l) => t + l.valor, 0);
+  const el = $('#extDetalhe');
+  if (!el) return;
+  el.innerHTML = `
+  <div class="card">
+    <div class="row between"><b>${esc(nome)} · ${mlabFull(mes)}</b>
+      <button class="btn xs" id="extZapDetalhe">WhatsApp</button></div>
+    <div class="kpis">
+      <div class="kpi"><span>Entrou</span><b class="ok">${money(entrou)}</b></div>
+      <div class="kpi"><span>Saiu</span><b class="warn">${money(saiu)}</b></div>
+    </div>
+    ${itens.length ? '<table class="tbl lanc"><tbody>' + itens.map(l =>
+      '<tr><td class="dia">' + fmtDM(l.dataDespesa) + '</td>' +
+      '<td><b>' + esc(l.descricao) + '</b><div class="mini muted">' +
+        (l.tipo === 'R' ? 'entrada' : esc(centroName(l.centroId))) + '</div></td>' +
+      '<td class="r ' + (l.tipo === 'R' ? 'ok' : '') + '"><b>' +
+        (l.tipo === 'R' ? '+' : '−') + ' ' + money(l.valor) + '</b></td></tr>').join('') +
+      '</tbody></table>' : '<div class="empty">Nenhum movimento neste mês.</div>'}
+    <div class="hint">Saldo do mês: <b>${money(entrou - saiu)}</b></div>
+  </div>`;
+  $('#extZapDetalhe').onclick = () => {
+    const t = 'Extrato ' + nome + ' — ' + mlabFull(mes);
+    abrirEnvioZap(t, textoZap(t,
+      itens.map(l => fmtDM(l.dataDespesa) + ' ' + l.descricao + ': ' +
+        (l.tipo === 'R' ? '+' : '-') + money(l.valor))
+        .concat(['', 'Entrou: ' + money(entrou), 'Saiu: ' + money(saiu), 'Saldo: ' + money(entrou - saiu)])));
+  };
+  window.scrollTo(0, document.body.scrollHeight);
 }
 
 
@@ -2702,11 +3512,12 @@ function viewAjustes(){
    NAVEGAÇÃO E EVENTOS
    ============================================================ */
 const TABS = [
-  ['lancar',    'Lançar',    '+'],
-  ['historico', 'Histórico', '▤'],
-  ['faturas',   'Faturas',   '▭'],
-  ['relatorios','Relatórios','▥'],
-  ['cadastros', 'Cadastros', '⚙']
+  ['lancar',     'Lançar',     '+'],
+  ['historico',  'Histórico',  '▤'],
+  ['faturas',    'Faturas',    '▭'],
+  ['relatorios', 'Relatórios', '▥'],
+  ['emprestimo', 'Empréstimo', '₪'],
+  ['cadastros',  'Cadastros',  '⚙']
 ];
 
 function render(){
@@ -2728,7 +3539,9 @@ function render(){
   if (ui.tab === 'lancar') v.innerHTML = viewLancar();
   else if (ui.tab === 'historico') v.innerHTML = viewHistorico();
   else if (ui.tab === 'faturas') v.innerHTML = viewFaturas();
-  else if (ui.tab === 'relatorios') v.innerHTML = viewRelatorios() + (ui.rep.consulta ? viewConsultas() : '');
+  else if (ui.tab === 'relatorios') v.innerHTML = viewRelatorios() +
+    (ui.rep.consulta ? viewConsultas() : '') + (ui.rep.extratos ? viewExtratos() : '');
+  else if (ui.tab === 'emprestimo') v.innerHTML = viewEmprestimoMenu();
   else v.innerHTML = viewCadastros();
   afterRender();
 }
@@ -2737,7 +3550,10 @@ function afterRender(){
   if (ui.tab === 'lancar') atualizaPreview();
   if (ui.tab === 'historico') drawHistorico();
   if (ui.tab === 'faturas') drawFaturas();
-  if (ui.tab === 'relatorios') { drawRelatorios(); if (ui.rep.consulta) drawConsultas(); }
+  if (ui.tab === 'relatorios') {
+    drawRelatorios();
+    if (ui.rep.consulta) drawConsultas();
+  }
 }
 
 function go(tab, extra){
@@ -2822,6 +3638,22 @@ function removerCadastro(kind, id){
   saveLocal(); pushCloud(); render(); toast('Removido.');
 }
 
+/* guarda o que está digitado na negociação, antes de qualquer re-render */
+function salvarNegociacao(){
+  if (!document.getElementById('ng_valor')) return;
+  const g = id => { const el = document.getElementById(id); return el ? el.value : ''; };
+  ui.neg = Object.assign({}, ui.neg, {
+    clienteId: g('ng_cliente'),
+    data: g('ng_data'),
+    valor: g('ng_valor'),
+    juros: g('ng_juros'),
+    primeira: g('ng_primeira'),
+    parcela: g('ng_parcela'),
+    prazo: g('ng_prazo'),
+    obs: g('ng_obs')
+  });
+}
+
 /* guarda o que a pessoa já digitou, para não perder num re-render */
 function salvarFormAtual(){
   if (ui.tab !== 'lancar') return;
@@ -2833,6 +3665,7 @@ function salvarFormAtual(){
     valor: g('f_valor'),
     descricao: g('f_desc'),
     responsavelId: g('f_resp'),
+    centroReceitaId: g('f_creceita'),
     centroId: g('f_centro'),
     formaId: g('f_forma'),
     tipoId: g('f_tipo'),
@@ -2856,6 +3689,7 @@ function onClickHandler(ev){
   if (b.dataset.aba) {
     ui.rep.aba = b.dataset.aba;
     ui.rep.consulta = b.dataset.aba === 'consultas';
+    ui.rep.extratos = b.dataset.aba === 'extratos';
     render(); return;
   }
   if (b.dataset.parc) {
@@ -2867,6 +3701,8 @@ function onClickHandler(ev){
   if (b.dataset.editar) {
     const p = b.dataset.editar.split(':');
     if (p[0] === 'subtipos') { ui.cadEdit = { kind: 'subtipos', id: p[1] }; render(); window.scrollTo(0, 0); return; }
+    if (p[0] === 'centrosReceita') { ui.cadEdit = { kind: 'centrosReceita', id: p[1] }; render(); window.scrollTo(0, 0); return; }
+    if (p[0] === 'contas' || p[0] === 'aplicacoes') { ui.cadEdit = { kind: p[0], id: p[1] }; render(); window.scrollTo(0, 0); return; }
     if (p[0] === 'centros' || p[0] === 'responsaveis') {
       ui.cadEdit = { kind: p[0], id: p[1] }; render(); window.scrollTo(0, 0); return;
     }
@@ -2877,7 +3713,13 @@ function onClickHandler(ev){
     if (p[0] === 'centros') { excluirCentro(p[1]); return; }
     if (p[0] === 'responsaveis') { excluirResponsavel(p[1]); return; }
     if (p[0] === 'subtipos') { excluirSubtipo(p[1]); return; }
+    if (p[0] === 'centrosReceita') { excluirReceita(p[1]); return; }
+    if (p[0] === 'contas' || p[0] === 'aplicacoes') { excluirSimples(p[0], p[1]); return; }
     removerCadastro(p[0], p[1]); return;
+  }
+  if (b.dataset.bloqueadorec) {
+    const n = db.lancamentos.filter(l => l.centroReceitaId === b.dataset.bloqueadorec).length;
+    return toast('Este centro de receita tem ' + n + ' entrada(s).', 'err');
   }
   if (b.dataset.bloqueadosub) {
     const n = usosDoSubtipo(b.dataset.bloqueadosub);
@@ -2902,7 +3744,8 @@ function onClickHandler(ev){
       data: l.dataDespesa,
       valor: String(l.valor).replace('.', ','),
       descricao: l.descricao,
-      responsavelId: l.responsavelId || '', centroId: l.centroId, formaId: l.formaId,
+      responsavelId: l.responsavelId || '', centroReceitaId: l.centroReceitaId || '',
+      centroId: l.centroId, formaId: l.formaId,
       subtipoId: l.subtipoId, sub2Id: l.sub2Id || '',
       cartaoId: l.cartaoId, obs: l.obs
     };
@@ -2935,13 +3778,30 @@ function onClickHandler(ev){
     return;
   }
   if (b.dataset.haba) { ui.hist.aba = b.dataset.haba; render(); return; }
+  if (b.dataset.empaba) { ui.empAba = b.dataset.empaba; render(); return; }
+  if (b.dataset.ext) { ui.ext = b.dataset.ext; render(); return; }
+  if (b.dataset.extconta) { abrirExtratoDetalhe('contaId', b.dataset.extconta, (byId(db.contas, b.dataset.extconta) || {}).nome); return; }
+  if (b.dataset.extapp) { abrirExtratoDetalhe('aplicacaoId', b.dataset.extapp, (byId(db.aplicacoes, b.dataset.extapp) || {}).nome); return; }
+  if (b.dataset.extcartao) { abrirDetalheFatura(b.dataset.extcartao, mesExtrato()); return; }
+  if (b.dataset.modo) {
+    salvarNegociacao();
+    ui.neg.modo = b.dataset.modo;
+    render();
+    return;
+  }
+  if (b.dataset.novoemp) { ui.negCliente = b.dataset.novoemp; ui.empAba = 'negociacao'; render(); return; }
+  if (b.dataset.editarcli) { ui.cli = { edit: b.dataset.editarcli }; render(); window.scrollTo(0, 0); return; }
+  if (b.dataset.removercli) { excluirCliente(b.dataset.removercli); return; }
+  if (b.dataset.abriremp) { abrirEmprestimo(b.dataset.abriremp); return; }
   if (b.dataset.p) {
     const r = presetRange(b.dataset.p);
     if (ui.tab === 'historico') { ui.hist.cur = Object.assign({}, ui.hist.cur || {}, r); render(); }
     return;
   }
   if (b.dataset.tipo) {
-    $$('#segTipo button').forEach(x => x.classList.toggle('on', x === b));
+    salvarFormAtual();
+    ui.form.tipoReg = b.dataset.tipo;
+    render();
     return;
   }
 
@@ -2952,6 +3812,26 @@ function onClickHandler(ev){
   if (id === 'addCentro' || id === 'salvarCentro') { salvarCentro(); return; }
   if (id === 'cancelarCentro') { ui.cadEdit = null; render(); return; }
   if (id === 'addResp' || id === 'salvarResp') { salvarResponsavel(); return; }
+  if (id === 'addCliente' || id === 'salvarCliente') { salvarCliente(); return; }
+  if (id === 'addReceita' || id === 'salvarReceita') { salvarReceita(); return; }
+  if (id === 'addConta' || id === 'salvarConta') { salvarConta(); return; }
+  if (id === 'cancelarConta') { ui.cadEdit = null; render(); return; }
+  if (id === 'addAplicacao' || id === 'salvarAplicacao') { salvarAplicacao(); return; }
+  if (id === 'cancelarAplicacao') { ui.cadEdit = null; render(); return; }
+  if (id === 'cancelarReceita') { ui.cadEdit = null; render(); return; }
+  if (id === 'cancelarCliente') { ui.cli = {}; render(); return; }
+  if (id === 'btnCalcular') { calcularNegociacao(); return; }
+  if (id === 'btnSalvarEmp') { salvarEmprestimo(); return; }
+  if (id === 'btnIrNegociar') { ui.empAba = 'negociacao'; render(); return; }
+  if (id === 'btnZapPlanilha') {
+    const n = ui.neg || {}, p = n.resultado;
+    if (!p) return;
+    const t = 'Planilha do empréstimo — ' + (n.clienteId ? clienteNome(n.clienteId) : '');
+    abrirEnvioZap(t, textoZap(t,
+      p.linhas.map(l => l.n + ' · ' + fmtD(vencimentoParcela(n.primeira, l.n - 1)) + ': ' + money(l.parcela)),
+      money(n.valor) + ' · ' + n.juros + '% ao mês · total ' + money(p.totalPago)));
+    return;
+  }
   if (id === 'cancelarResp') { ui.cadEdit = null; render(); return; }
   if (id === 'btnMesAno') {
     const ano = $('#fl_mesano').value, mes = $('#fl_mes').value;
@@ -3094,6 +3974,8 @@ function onInputHandler(ev){
   if (['f_data','f_valor','f_desc','f_resp','f_centro','f_subtipo','f_cartao','f_obs','f_parcvalor','f_total'].indexOf(t.id) >= 0) {
     salvarFormAtual();
   }
+  if (t.id === 'ext_mes') { ui.ext = ui.ext || 'cartoes'; ui.extMes = t.value; render(); return; }
+  if (t.id === 'cl_busca') { ui.cli = Object.assign({}, ui.cli, { busca: t.value }); render(); return; }
   if (t.id === 'fl_cartao') {
     const f = ui.hist.cur || filtrosPadrao();
     f.cartao = t.value;
