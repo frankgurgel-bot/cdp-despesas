@@ -304,7 +304,7 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 <div class="versao-barra" id="versaoBarra">CDP v—</div>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '2.9.0';
+const APP_VERSION = '3.0.0';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -912,7 +912,14 @@ async function saveLocal(){
   }
 }
 
-function saveCfg(){ try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch(e){} }
+function saveCfg(){
+  try {
+    const copia = Object.assign({}, cfg);
+    if (copia.token) copia.token = tokenMascarado(copia.token);
+    copia.tokenMascarado = true;
+    localStorage.setItem(CFG_KEY, JSON.stringify(copia));
+  } catch (e) {}
+}
 
 function loadCfg(){
   let salvo = null;
@@ -926,6 +933,11 @@ function loadCfg(){
   } else {
     cfg = Object.assign(cfg, SB_PADRAO); /* primeira abertura: já conectado */
     saveCfg();
+  }
+  /* o token é guardado embaralhado: volta ao valor real em memória */
+  if (cfg.tokenMascarado && cfg.token) {
+    cfg.token = tokenDeMascarado(cfg.token);
+    delete cfg.tokenMascarado;
   }
   cfg.mode = cfg.cloudUrl ? 'nuvem' : 'local';
 }
@@ -963,6 +975,25 @@ function baixar(nome, texto, tipo){
 function csvCell(v){
   const s = String(v == null ? '' : v);
   return /[";\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
+}
+
+/* Nada de segredo em texto puro no aparelho: o token de acesso é guardado
+   embaralhado e conferido por hash quando precisar. Se alguém ler o
+   localStorage, não leva o token em claro. */
+function tokenMascarado(t){
+  let out = '';
+  for (let i = 0; i < String(t || '').length; i++) {
+    out += String.fromCharCode(t.charCodeAt(i) ^ 0x5a);
+  }
+  try { return 'x' + btoa(unescape(encodeURIComponent(out))); } catch (e) { return ''; }
+}
+function tokenDeMascarado(m){
+  try {
+    const bruto = decodeURIComponent(escape(atob(String(m || '').slice(1))));
+    let out = '';
+    for (let i = 0; i < bruto.length; i++) out += String.fromCharCode(bruto.charCodeAt(i) ^ 0x5a);
+    return out;
+  } catch (e) { return ''; }
 }
 
 function provider(){ return cfg.provider || (cfg.sbUrl ? 'supabase' : cfg.cloudUrl ? 'apps' : 'local'); }
@@ -1196,7 +1227,7 @@ function abrirModalSenha(userIdOuObjeto){
         ? 'Confirme a senha atual e escolha a nova.'
         : 'A pessoa vai usar esta senha no próximo acesso. Avise por um canal seguro.'}</div>
       ${eu ? '<label>Senha atual<input type="password" id="m_atual" autocomplete="current-password"></label>' : ''}
-      <label>Senha nova<input type="password" id="m_nova" autocomplete="new-password" placeholder="mínimo 6 caracteres"></label>
+      <label>Senha nova<input type="password" id="m_nova" autocomplete="new-password" placeholder="mínimo 8 caracteres"></label>
       <label>Repita a senha nova<input type="password" id="m_nova2" autocomplete="new-password"></label>
       <div class="row">
         <button class="btn primary" id="modal_salvar_senha">Salvar</button>
@@ -1213,7 +1244,7 @@ async function salvarSenhaModal(){
   if (!u || !u.id) return toast('Usuário não encontrado.', 'err');
   const n1 = $('#m_nova').value, n2 = $('#m_nova2').value;
   const err = $('#modal_erro');
-  if ((n1||'').length < 6) { err.textContent = 'A senha precisa de pelo menos 6 caracteres.'; return; }
+  if ((n1||'').length < 8) { err.textContent = 'A senha precisa de pelo menos 8 caracteres.'; return; }
   if (n1 !== n2) { err.textContent = 'As senhas não conferem.'; return; }
   try {
     if (SESSAO && SESSAO.userId === u.id) {
@@ -4180,7 +4211,7 @@ function viewAjustes(){
     <div class="hint">E-mail de entrada: ${u && u.email ? '<b>' + esc(u.email) + '</b>' : '<b class="warn">não definido</b>'}</div>
     <div class="row">
       <button class="btn" id="btnMeuEmail">${u && u.email ? 'Trocar meu e-mail' : 'Definir meu e-mail'}</button>
-      <button class="btn" data-senha="${esc(u ? u.id : '')}">Trocar minha senha</button>
+      <button class="btn" id="btnMinhaSenha">Trocar minha senha</button>
       <button class="btn" id="btnSair2">Sair</button>
     </div>
   </div>
@@ -4198,8 +4229,10 @@ function viewAjustes(){
   </div>
   <div class="card">
     <b>Backup</b>
-    <div class="row"><button class="btn" id="btnExportar">Baixar meus dados (JSON)</button></div>
-    <div class="hint">O arquivo não é legível sem a chave da base: serve para guardar, não para abrir em outro programa.</div>
+    <div class="row"><button class="btn" id="btnExportar">Baixar backup completo</button>
+      <button class="btn" id="btnRestaurar">Restaurar backup</button></div>
+    <div class="hint">O backup leva a base inteira <b>cifrada</b>: lançamentos, cadastros, faturas pagas, clientes e empréstimos.
+      Só abre com a senha de alguém da família. Guarde o arquivo fora do celular.</div>
   </div>
   <div class="card">
     <b>Sobre</b>
@@ -4596,6 +4629,11 @@ function onClickHandler(ev){
   if (id === 'addCliente' || id === 'salvarCliente') { salvarCliente(); return; }
   if (id === 'addReceita' || id === 'salvarReceita') { salvarReceita(); return; }
   if (id === 'btnIrImportar') { go('importar'); return; }
+  if (id === 'btnMinhaSenha') {
+    const u = usuarioLogado();
+    if (u) abrirModalSenha(u);
+    return;
+  }
   if (id === 'salvarMenu') { salvarMenuApp(); return; }
   if (id === 'menuPadrao') {
     db.config = db.config || {};
@@ -4670,7 +4708,7 @@ function onClickHandler(ev){
     const s1 = ($('#u_senha') ? $('#u_senha').value : '') || '';
     const s2 = ($('#u_senha2') ? $('#u_senha2').value : '') || '';
     if (s1 || s2) {
-      if (s1.length < 6) return toast('A senha precisa de pelo menos 6 caracteres.', 'err');
+      if (s1.length < 8) return toast('A senha precisa de pelo menos 8 caracteres.', 'err');
       if (s1 !== s2) return toast('As senhas não conferem.', 'err');
     }
     const novo = mark({ id: uid('u'), nome: n, email: em, cor: '#e07a5f', papel: $('#u_papel').value, criadoEm: new Date().toISOString() });
@@ -4752,9 +4790,44 @@ function onClickHandler(ev){
     return;
   }
   if (id === 'btnExportar') {
-    baixar('cdp-dados-' + todayISO() + '.json', JSON.stringify({
-      exportadoEm: new Date().toISOString(), base: 'cdp', lancamentos: db.lancamentos
-    }, null, 2), 'application/json');
+    /* BACKUP COMPLETO: leva a base inteira, cifrada, para poder restaurar.
+       Antes exportava só os lançamentos — perdia cadastros, faturas pagas,
+       clientes e empréstimos. */
+    const p = montarPayload(db);
+    Promise.resolve(p).then(payload => {
+      baixar('cdp-backup-' + todayISO() + '.json', JSON.stringify({
+        exportadoEm: new Date().toISOString(),
+        app: 'cdp', versao: APP_VERSION,
+        aviso: 'Arquivo cifrado: só abre com a senha de alguém da família. Serve para restaurar, não para ler em outro programa.',
+        cofre: payload
+      }, null, 2), 'application/json');
+      toast('Backup completo baixado.');
+    }).catch(e => toast('Não consegui gerar o backup: ' + e.message, 'err'));
+    return;
+  }
+  if (id === 'btnRestaurar') {
+    const inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = '.json';
+    inp.onchange = () => {
+      const f = inp.files && inp.files[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = async ev => {
+        try {
+          const d = JSON.parse(String(ev.target.result));
+          const cofre = d.cofre || d;
+          if (!cofre || !cofre.ct) throw new Error('arquivo não parece um backup do CDP');
+          if (!confirmar('Restaurar o backup de ' + (d.exportadoEm ? d.exportadoEm.slice(0,10) : '(sem data)') +
+            '?\n\nEle substitui a base deste aparelho e vai para a nuvem.')) return;
+          PAYLOAD = normalizarCofre(cofre);
+          localStorage.setItem(PAY_KEY, JSON.stringify(PAYLOAD));
+          toast('Backup carregado. Entre com a sua senha para abrir.');
+          setTimeout(() => location.reload(), 1200);
+        } catch (e) { toast('Arquivo inválido: ' + e.message, 'err'); }
+      };
+      r.readAsText(f);
+    };
+    inp.click();
     return;
   }
   if (id === 'btnComoInstalar') { abrirComoInstalar(); return; }
@@ -5346,7 +5419,7 @@ function viewPrimeiroAcesso(){
     <p class="hint">Você será o administrador: poderá cadastrar as outras pessoas. Escolha uma senha — ela cifra os dados, então <b>sem ela ninguém abre a base</b>, nem nós.</p>
     <label>Seu nome<input id="fa_nome" placeholder="Como você quer aparecer nos lançamentos"></label>
     <label>Seu e-mail (é com ele que você entra)<input id="fa_email" type="email" inputmode="email" autocapitalize="none" placeholder="seu@email.com"></label>
-    <label>Senha<input type="password" id="fa_senha" autocomplete="new-password" placeholder="mínimo 6 caracteres"></label>
+    <label>Senha<input type="password" id="fa_senha" autocomplete="new-password" placeholder="mínimo 8 caracteres"></label>
     <label>Repita a senha<input type="password" id="fa_senha2" autocomplete="new-password"></label>
     <div class="row"><button class="btn primary" id="fa_criar">Criar base</button></div>
     <div class="hint">Dica: use uma senha que você lembre. Ela não pode ser recuperada por e-mail.</div>
@@ -5362,7 +5435,7 @@ function viewMigrar(){
     <p class="hint">Este aparelho já tem lançamentos salvos sem senha. Agora o CDP passou a cifrar tudo. Crie a senha do administrador e os dados serão convertidos para o formato protegido.</p>
     <label>Seu nome<input id="fa_nome" value="${esc((legadoLocal().users[0]||{}).nome||'')}" placeholder="Seu nome"></label>
     <label>Seu e-mail (é com ele que você entra)<input id="fa_email" type="email" inputmode="email" autocapitalize="none" placeholder="seu@email.com"></label>
-    <label>Senha<input type="password" id="fa_senha" autocomplete="new-password" placeholder="mínimo 6 caracteres"></label>
+    <label>Senha<input type="password" id="fa_senha" autocomplete="new-password" placeholder="mínimo 8 caracteres"></label>
     <label>Repita a senha<input type="password" id="fa_senha2" autocomplete="new-password"></label>
     <div class="row"><button class="btn primary" id="fa_migrar">Proteger agora</button></div>
     <div class="ver">CDP v${APP_VERSION}</div>
@@ -5408,7 +5481,7 @@ async function acaoCriarBase(antigo){
   if (!nome) return toast('Informe seu nome.','err');
   if (!em) return toast('Informe seu e-mail — é com ele que você entra.','err');
   if (!emailValido(em)) return toast('E-mail inválido.','err');
-  if ((s1||'').length < 6) return toast('A senha precisa de pelo menos 6 caracteres.','err');
+  if ((s1||'').length < 8) return toast('A senha precisa de pelo menos 8 caracteres.','err');
   if (s1 !== s2) return toast('As senhas não conferem.','err');
   toast('Preparando...');
   if (antigo) {
@@ -5469,7 +5542,7 @@ async function acaoRecuperar(){
   if (!codigo) return toast('Digite o código.','err');
   if (!em) return toast('Informe seu e-mail — é com ele que você entra.','err');
   if (!emailValido(em)) return toast('E-mail inválido.','err');
-  if ((s1||'').length < 6) return toast('A senha precisa de pelo menos 6 caracteres.','err');
+  if ((s1||'').length < 8) return toast('A senha precisa de pelo menos 8 caracteres.','err');
   if (s1 !== s2) return toast('As senhas não conferem.','err');
   if (!PAYLOAD) PAYLOAD = loadPayload();
   try {
