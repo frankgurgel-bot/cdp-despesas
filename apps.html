@@ -304,7 +304,7 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 <div class="versao-barra" id="versaoBarra">CDP v—</div>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '2.7.0';
+const APP_VERSION = '2.8.0';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -999,7 +999,9 @@ function b64enc(str){
 function normalizarCofre(d){
   if (!d) return null;
   if (d.cofre && d.cofre.ct) {
-    return Object.assign({ v: 3 }, d.cofre, { users: d.cofre.users || [], chaves: d.cofre.chaves || [] });
+    return Object.assign({ v: d.cofre.v || 3 }, d.cofre, {
+      users: d.cofre.users || [], chaves: d.cofre.chaves || [], indice: d.cofre.indice || []
+    });
   }
   return (d.ct ? d : null);
 }
@@ -4969,10 +4971,41 @@ function segredoDe(o){
   s.versao = o.versao || 1;
   return s;
 }
+/* ---------- índice de usuários SEM dados pessoais ----------
+   Antes, o payload na nuvem levava nome e e-mail de todo mundo: quem abrisse
+   o site via a lista da família sem entrar. Agora vai só um índice opaco:
+   hash(sal + entrada) → id do usuário. Dá para saber se a entrada existe e
+   qual usuário é, sem revelar nome, e-mail ou qualquer informação. */
+const SAL_INDICE = 'scp-cdp-indice-v1';
+
+async function hashIndice(entrada){
+  const texto = String(entrada || '').toLowerCase().trim();
+  if (!texto) return '';
+  const buf = new TextEncoder().encode(SAL_INDICE + '|' + texto);
+  const d = await crypto.subtle.digest('SHA-256', buf);
+  return b64e(new Uint8Array(d)).replace(/[+/=]/g, '').slice(0, 24);
+}
+
+/* monta o índice: e-mail e nome de cada pessoa, só como hash */
+async function montarIndice(lista){
+  const out = [];
+  for (const u of (lista || [])) {
+    const alvos = [];
+    if (u.email) alvos.push(u.email);
+    if (u.nome) alvos.push(u.nome);
+    for (const a of alvos) {
+      const h = await hashIndice(a);
+      if (h && !out.some(x => x.h === h)) out.push({ h: h, id: u.id });
+    }
+  }
+  return out;
+}
+
+/* nomes que precisam aparecer antes do login (só quem não tem e-mail) */
 function metaUsuarios(lista){
   return (lista || []).map(u => ({
-    id: u.id, nome: u.nome, email: u.email || '', cor: u.cor || '#1b9c85', papel: u.papel || 'membro',
-    criadoEm: u.criadoEm || '', updatedAt: u.updatedAt || ''
+    id: u.id, nome: u.nome, email: u.email || '', cor: u.cor || '#1b9c85',
+    papel: u.papel || 'membro', criadoEm: u.criadoEm || '', updatedAt: u.updatedAt || ''
   }));
 }
 
@@ -4981,10 +5014,14 @@ async function montarPayload(o){
   if (!DEK_RAW) throw new Error('base trancada');
   const k = await chaveDaBase();
   const env = await cifrarCom(k, segredoDe(o));
+  const fonte = o || db || {};
   return {
-    v: 3,
-    users: metaUsuarios((o || db || {}).users),
-    chaves: ((o || db || {}).chaves) || [],
+    v: 4,
+    /* índice opaco: permite entrar digitando e-mail ou nome, sem expor nada */
+    indice: await montarIndice(fonte.users),
+    /* só nomes de quem ainda não tem e-mail (base antiga precisa disso) */
+    users: metaUsuarios((fonte.users || []).filter(u => !u.email)),
+    chaves: fonte.chaves || [],
     iv: env.iv,
     ct: env.ct
   };
@@ -4995,9 +5032,9 @@ async function abrirPayload(p){
   const seg = await decifrarCom(k, p.iv, p.ct);
   const out = Object.assign({}, seg);
   out.version = 2;
-  /* a lista de pessoas vem fora da cifra (precisa aparecer antes do login) */
-  out.users = p.users || seg.users || [];
-  out.chaves = p.chaves || seg.chaves || [];
+  /* a lista completa de pessoas está DENTRO da cifra; fora vai só o índice */
+  out.users = (seg.users && seg.users.length) ? seg.users : [];
+  out.chaves = seg.chaves || p.chaves || [];
   return migrate(out);
 }
 
@@ -5035,6 +5072,8 @@ function ehAdmin(){
 
 /* ---------- entrada / criação de conta ---------- */
 function nomesDaBase(){
+  /* depois de entrar, a lista verdadeira está aberta na base */
+  if (db && db.users && db.users.length) return metaUsuarios(db.users);
   if (PAYLOAD && PAYLOAD.users && PAYLOAD.users.length) return PAYLOAD.users;
   const velho = legadoLocal();
   if (velho && velho.users) return metaUsuarios(velho.users);
@@ -5055,48 +5094,57 @@ function semAcento(v){
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
-/* entrada do login: e-mail cadastrado OU nome cadastrado */
-function acharPorEmail(entrada){
-  const e = normEmail(entrada);
+/* entrada do login: e-mail cadastrado OU nome cadastrado.
+   Procura primeiro no índice opaco (funciona antes de abrir a base). */
+async function acharPorEmail(entrada){
+  const bruto = String(entrada || '').trim();
+  if (!bruto) return null;
+
+  /* 1) índice opaco na nuvem */
+  const indice = (PAYLOAD && PAYLOAD.indice) || [];
+  if (indice.length) {
+    const h = await hashIndice(bruto);
+    const achou = indice.filter(x => x.h === h)[0];
+    if (achou) return { id: achou.id, nome: '', email: '', papel: 'membro' };
+    /* e-mail sem o que vem antes do @ (frank@gmail.com -> frank) */
+    const antes = normEmail(bruto).indexOf('@') > 0 ? normEmail(bruto).split('@')[0] : '';
+    if (antes) {
+      const h2 = await hashIndice(antes);
+      const a2 = indice.filter(x => x.h === h2)[0];
+      if (a2) return { id: a2.id, nome: '', email: '', papel: 'membro' };
+    }
+  }
+
+  /* 2) já com a base aberta (ou base antiga sem índice) */
   const lista = nomesDaBase();
-  if (!e) return null;
-  /* 1) e-mail cadastrado (comparação exata, sem diferenciar maiúsculas) */
+  const e = normEmail(bruto);
   const porEmail = lista.filter(u => u.email && normEmail(u.email) === e)[0];
   if (porEmail) return porEmail;
-  /* 2) nome cadastrado — vale para qualquer pessoa, tenha e-mail ou não */
-  const alvo = semAcento(entrada);
+  const alvo = semAcento(bruto);
   const porNome = lista.filter(u => semAcento(u.nome) === alvo)[0];
   if (porNome) return porNome;
-  /* 3) parte antes do @ igual ao nome (frank@gmail.com -> Frank) */
-  const antes = e.indexOf('@') > 0 ? e.slice(0, e.indexOf('@')) : '';
-  if (antes) {
-    const a = lista.filter(u => semAcento(u.nome) === semAcento(antes))[0];
-    if (a) return a;
-  }
   return null;
 }
 
 async function entrarComEmail(entrada, senha){
-  const u = acharPorEmail(entrada);
-  if (!u) {
-    const semEmail = nomesDaBase().filter(x => !x.email).map(x => x.nome);
-    return { ok: false, erro: semEmail.length
-      ? 'não encontrei. Nesta base entre com o nome: ' + semEmail.join(', ')
-      : 'e-mail não encontrado nesta base' };
-  }
+  const u = await acharPorEmail(entrada);
+  /* mensagem única: não revela se o e-mail/nome existe na base */
+  if (!u) return { ok: false, erro: 'e-mail/nome ou senha incorretos' };
   return entrarCom(u.id, senha);
 }
 
 async function entrarCom(userId, senha){
   const lista = nomesDaBase();
-  const u = lista.filter(x => x.id === userId)[0];
-  if (!u) return { ok: false, erro: 'usuário não encontrado' };
+  let u = lista.filter(x => x.id === userId)[0];
+  /* com o índice opaco ainda não sabemos o nome: confere pelas chaves */
+  if (!u && PAYLOAD && PAYLOAD.ct) u = { id: userId, nome: '', papel: 'membro' };
+  if (!u) return { ok: false, erro: 'e-mail/nome ou senha incorretos' };
   const chaves = (PAYLOAD && PAYLOAD.chaves) || (legadoLocal() && legadoLocal().chaves) || [];
   const e = chaves.filter(c => c.userId === userId)[0];
-  if (!e) return { ok: false, erro: 'este usuário ainda não tem senha definida' };
+  if (!e) return { ok: false, erro: 'e-mail/nome ou senha incorretos' };
   const ok = await abrirEmbrulho(senha, e);
-  if (!ok) return { ok: false, erro: 'senha incorreta' };
-  SESSAO = { userId: u.id, nome: u.nome, papel: u.papel || 'membro' };
+  if (!ok) return { ok: false, erro: 'e-mail/nome ou senha incorretos' };
+  SESSAO = { userId: u.id, nome: u.nome || '', papel: u.papel || 'membro' };
   salvarSessao();
   return { ok: true };
 }
@@ -5206,7 +5254,9 @@ async function redefinirSenha(userId, senhaNova){
 
 function viewTrancado(){
   const lista = nomesDaBase();
-  const temBase = lista.length > 0;
+  /* com o índice opaco não temos nomes, mas sabemos que a base existe */
+  const temIndice = !!(PAYLOAD && PAYLOAD.indice && PAYLOAD.indice.length);
+  const temBase = lista.length > 0 || temIndice || !!(PAYLOAD && PAYLOAD.ct);
   const temLocal = !!legadoLocal();
   if (!temBase && !temLocal) return viewPrimeiroAcesso();
   if (temLocal && !temBase) return viewMigrar();
@@ -5294,10 +5344,13 @@ async function finalizarEntrada(){
   if (db.users.length && !byId(db.users, db.config.currentUser)) db.config.currentUser = db.users[0].id;
   if (!db.users.length) db.users = (PAYLOAD ? PAYLOAD.users : []).slice();
   db.config.currentUser = SESSAO.userId;
+  /* agora que a base está aberta, o nome do usuário vem dela */
+  const eu = byId(db.users, SESSAO.userId);
+  if (eu) { SESSAO.nome = eu.nome; SESSAO.papel = eu.papel || 'membro'; salvarSessao(); }
   await saveLocal();
   if (syncReady()) { await pullCloud(true); }
   render();
-  toast('Bem-vindo, ' + SESSAO.nome.split(' ')[0] + '.');
+  toast('Bem-vindo' + (SESSAO.nome ? ', ' + SESSAO.nome.split(' ')[0] : '') + '.');
 }
 
 async function acaoCriarBase(antigo){
