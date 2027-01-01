@@ -304,7 +304,7 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 <div class="versao-barra" id="versaoBarra">CDP v—</div>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '2.5.0';
+const APP_VERSION = '2.6.0';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -626,6 +626,114 @@ function vencimentoFatura(mk, cartaoId){
   return alvo + '-' + pad2(d);
 }
 
+/* garante que a base tem todas as coleções e devolve se mudou algo */
+function repararBase(o){
+  if (!o) return false;
+  const campos = ['users', 'responsaveis', 'centros', 'centrosReceita', 'tipos', 'subtipos',
+    'formas', 'cartoes', 'contas', 'aplicacoes', 'lancamentos', 'clientes', 'emprestimos',
+    'importados', 'deleted'];
+  let mudou = false;
+  campos.forEach(k => { if (!Array.isArray(o[k])) { o[k] = []; mudou = true; } });
+  if (!o.faturasPago || typeof o.faturasPago !== 'object') { o.faturasPago = {}; mudou = true; }
+  if (!o.config) { o.config = { currentUser: '' }; mudou = true; }
+  if (!o.centrosReceita.length) {
+    o.centrosReceita = RECEITAS_PADRAO.map((n, i) => ({ id: 'cr_pad' + i, nome: n }));
+    mudou = true;
+  }
+  if (!o.responsaveis.length) {
+    o.responsaveis = RESPONSAVEIS_PADRAO.map((n, i) => ({ id: 'r_pad' + i, nome: n }));
+    mudou = true;
+  }
+  return mudou;
+}
+
+/* ============================================================
+   REPLICAÇÃO DAS ALTERAÇÕES
+   Os lançamentos guardam o ID do cadastro, não o nome — por isso
+   renomear já aparece em todo lugar (histórico, relatórios, faturas).
+   O que precisa de ação explícita:
+     • mudar o fechamento de um cartão  -> recalcula a fatura de cada compra
+     • excluir um cadastro com lançamentos -> transfere para outro
+   ============================================================ */
+
+/* recalcula em qual fatura cai cada compra do cartão */
+function recalcularFaturasDoCartao(cartaoId){
+  let mudou = 0;
+  db.lancamentos.forEach(l => {
+    if (l.cartaoId !== cartaoId) return;
+    const nova = competenciaCartao(l.dataDespesa || l.data, cartaoId);
+    if (l.competencia !== nova) { l.competencia = nova; mark(l); mudou++; }
+  });
+  return mudou;
+}
+
+/* move os lançamentos de um cadastro para outro, de acordo com o tipo */
+function transferirLancamentos(kind, deId, paraId){
+  const campo = {
+    centros: 'centroId',
+    centrosReceita: 'centroReceitaId',
+    responsaveis: 'responsavelId',
+    formas: 'formaId',
+    cartoes: 'cartaoId',
+    contas: 'contaId',
+    aplicacoes: 'aplicacaoId',
+    subtipos: 'subtipoId'
+  }[kind];
+  if (!campo) return 0;
+  let n = 0;
+  db.lancamentos.forEach(l => {
+    if (l[campo] === deId) { l[campo] = paraId; mark(l); n++; }
+    /* subtipo tem dois níveis: move também o de baixo */
+    if (kind === 'subtipos' && l.sub2Id === deId) { l.sub2Id = paraId; mark(l); n++; }
+  });
+  return n;
+}
+
+/* quantos lançamentos usam um cadastro */
+function usosDoCadastro(kind, id){
+  const campo = {
+    centros: 'centroId', centrosReceita: 'centroReceitaId', responsaveis: 'responsavelId',
+    formas: 'formaId', cartoes: 'cartaoId', contas: 'contaId', aplicacoes: 'aplicacaoId',
+    subtipos: 'subtipoId'
+  }[kind];
+  if (!campo) return 0;
+  return db.lancamentos.filter(l => l[campo] === id || (kind === 'subtipos' && l.sub2Id === id)).length;
+}
+
+/* exclui um cadastro que tem lançamentos: pergunta para onde transferir */
+function excluirComTransferencia(kind, id, nome, lista, rotulo, depois){
+  const usos = usosDoCadastro(kind, id);
+  if (!usos) {
+    if (!confirmar('Excluir "' + nome + '"?\n\nEle não tem lançamentos, então nada se perde.')) return false;
+    return true;
+  }
+  /* oferece transferir para outro cadastro do mesmo tipo */
+  const outros = (lista || []).filter(x => x.id !== id);
+  if (!outros.length) {
+    toast('"' + nome + '" tem ' + usos + ' lançamento(s) e não há outro ' + rotulo + ' para receber.', 'err');
+    return false;
+  }
+  const menu = outros.map((x, i) => (i + 1) + ' - ' + x.nome).join('\n');
+  const resp = window.prompt('"' + nome + '" tem ' + usos + ' lançamento(s).\n\n' +
+    'Para onde transferir esses lançamentos?\n\n' + menu +
+    '\n\nDigite o número (ou deixe vazio para cancelar):', '1');
+  if (resp === null || !resp.trim()) return false;
+  const i = parseInt(resp, 10) - 1;
+  const alvo = outros[i];
+  if (!alvo) return toast('Número inválido.', 'err');
+  const movidos = transferirLancamentos(kind, id, alvo.id);
+  toast(movidos + ' lançamento(s) transferido(s) para ' + alvo.nome + '.');
+  return true;
+}
+
+/* se a base precisou de reparo, grava de volta (local e nuvem) */
+function salvarBaseMigrada(){
+  if (repararBase(db)) {
+    saveLocal();
+    if (typeof schedulePush === 'function') schedulePush();
+  }
+}
+
 /* escreve a versão no selo do cabeçalho, no rodapé e no título da página */
 function pintarVersao(){
   const topo = document.getElementById('versaoTopo');
@@ -702,8 +810,9 @@ function boot(){
   pronto.then(() => {
     if (typeof restaurarSessao === 'function' && restaurarSessao() && PAYLOAD && PAYLOAD.ct) {
       abrirPayload(PAYLOAD).then(aberto => {
-        db = juntarComLocal(aberto);
+        db = migrate(juntarComLocal(aberto));
         db.chaves = juntarChaves(PAYLOAD.chaves, db.chaves);
+        salvarBaseMigrada();
         render();
       }).catch(() => renderTrancado());
     } else {
@@ -895,6 +1004,7 @@ function juntarComLocal(remoto){
   base.config = base.config || {};
   const atual = (local.config || {}).currentUser;
   base.config.currentUser = (base.users || []).some(u => u.id === atual) ? atual : (base.users[0] ? base.users[0].id : '');
+  if (typeof repararBase === 'function') repararBase(base);
   return base;
 }
 
@@ -1281,11 +1391,7 @@ function salvarCentro(){
 function excluirCentro(id){
   const c = byId(db.centros, id);
   if (!c) return;
-  const doCentro = db.lancamentos.filter(l => l.centroId === id);
-  if (doCentro.length) {
-    return toast('Não dá para excluir: ' + doCentro.length + ' lançamento(s) neste centro.', 'err');
-  }
-  if (!confirmar('Excluir o centro "' + c.nome + '"?\n\nEle não tem lançamentos, então nada se perde.')) return;
+  if (!excluirComTransferencia('centros', id, c.nome, db.centros, 'centro de custo')) return;
   db.deleted = db.deleted || [];
   db.deleted.push({ id: id, ts: new Date().toISOString() });
   db.centros = db.centros.filter(x => x.id !== id);
@@ -1446,9 +1552,10 @@ function salvarSubtipo(){
 function excluirSubtipo(id){
   const s = subtipoPorId(id);
   if (!s) return;
-  if (usosDoSubtipo(id)) return toast('Não dá para excluir: há lançamentos usando este item.', 'err');
   const filhos = subsDoSubtipo(id);
-  if (!confirmar('Excluir "' + s.nome + '"?' + (filhos.length ? '\n\nOs ' + filhos.length + ' itens dentro dele também saem.' : ''))) return;
+  const irmaos = (db.subtipos || []).filter(x => x.id !== id && x.centroId === s.centroId);
+  if (!excluirComTransferencia('subtipos', id, s.nome, irmaos, 'subtipo')) return;
+  if (filhos.length && !confirmar('Os ' + filhos.length + ' itens dentro de "' + s.nome + '" também saem. Continuar?')) return;
   db.deleted = db.deleted || [];
   db.deleted.push({ id: id, ts: new Date().toISOString() });
   filhos.forEach(f => { db.deleted.push({ id: f.id, ts: new Date().toISOString() }); });
@@ -1654,9 +1761,7 @@ function salvarResponsavel(){
 function excluirResponsavel(id){
   const r = byId(db.responsaveis, id);
   if (!r) return;
-  const dele = db.lancamentos.filter(l => l.responsavelId === id);
-  if (dele.length) return toast('Não dá para excluir: ' + dele.length + ' lançamento(s) com este responsável.', 'err');
-  if (!confirmar('Excluir o responsável "' + r.nome + '"?\n\nEle não tem lançamentos, então nada se perde.')) return;
+  if (!excluirComTransferencia('responsaveis', id, r.nome, db.responsaveis, 'responsável')) return;
   db.deleted = db.deleted || [];
   db.deleted.push({ id: id, ts: new Date().toISOString() });
   db.responsaveis = db.responsaveis.filter(x => x.id !== id);
@@ -1722,9 +1827,7 @@ function salvarReceita(){
 function excluirReceita(id){
   const r = byId(db.centrosReceita, id);
   if (!r) return;
-  const usos = db.lancamentos.filter(l => l.centroReceitaId === id).length;
-  if (usos) return toast('Não dá para excluir: ' + usos + ' entrada(s) usam este centro.', 'err');
-  if (!confirmar('Excluir "' + r.nome + '"?')) return;
+  if (!excluirComTransferencia('centrosReceita', id, r.nome, db.centrosReceita, 'centro de receita')) return;
   db.deleted = db.deleted || [];
   db.deleted.push({ id: id, ts: new Date().toISOString() });
   db.centrosReceita = db.centrosReceita.filter(x => x.id !== id);
@@ -4137,10 +4240,15 @@ function editarCadastro(kind, id){
     if (nome === null) return;
     if (nome.trim()) o.nome = nome.trim();
     if (kind === 'cartoes') {
+      const antes = o.fechamento;
       const fech = window.prompt('Dia do fechamento (1-31):', o.fechamento || '');
       if (fech !== null) o.fechamento = fech;
       const venc = window.prompt('Dia do vencimento (1-31):', o.vencimento || '');
       if (venc !== null) o.vencimento = venc;
+      if (String(antes) !== String(o.fechamento)) {
+        const n = recalcularFaturasDoCartao(o.id);
+        if (n) toast(n + ' compra(s) mudaram de fatura.');
+      }
     }
     if (kind === 'subtipos') {
       const t = window.prompt('Tipo (nome exato):', tipoName(o.tipoId));
@@ -4156,6 +4264,14 @@ function editarCadastro(kind, id){
 
 function removerCadastro(kind, id){
   if (kind === 'centros') return excluirCentro(id);
+  /* estes cadastros transferem os lançamentos em vez de bloquear */
+  const mapa = {
+    formas: [db.formas, 'forma de pagamento', excluirForma],
+    cartoes: [db.cartoes, 'cartão', excluirCartao],
+    contas: [db.contas, 'conta', excluirConta],
+    aplicacoes: [db.aplicacoes, 'aplicação', excluirAplicacao]
+  }[kind];
+  if (mapa && typeof mapa[2] === 'function') return mapa[2](id);
   const arr = kind === 'usuarios' ? db.users : db[kind];
   const o = byId(arr, id);
   if (!o) return;
@@ -4228,6 +4344,48 @@ function salvarFormAtual(){
     totalPago: g('f_total'),
     obs: g('f_obs')
   });
+}
+
+/* ---------- exclusão com transferência (formas, cartões, contas, aplicações) ---------- */
+function excluirForma(id){
+  const f = byId(db.formas, id);
+  if (!f) return;
+  if (!excluirComTransferencia('formas', id, f.nome, db.formas, 'forma de pagamento')) return;
+  db.deleted = db.deleted || [];
+  db.deleted.push({ id: id, ts: new Date().toISOString() });
+  db.formas = db.formas.filter(x => x.id !== id);
+  saveLocal(); pushCloud(); render(); toast('Forma excluída.');
+}
+
+function excluirCartao(id){
+  const c = byId(db.cartoes, id);
+  if (!c) return;
+  if (!excluirComTransferencia('cartoes', id, c.nome, db.cartoes, 'cartão')) return;
+  db.deleted = db.deleted || [];
+  db.deleted.push({ id: id, ts: new Date().toISOString() });
+  db.cartoes = db.cartoes.filter(x => x.id !== id);
+  Object.keys(db.faturasPago || {}).forEach(k => { if (k.indexOf(id + '|') === 0) delete db.faturasPago[k]; });
+  saveLocal(); pushCloud(); render(); toast('Cartão excluído.');
+}
+
+function excluirConta(id){
+  const c = byId(db.contas || [], id);
+  if (!c) return;
+  if (!excluirComTransferencia('contas', id, c.nome, db.contas, 'conta')) return;
+  db.deleted = db.deleted || [];
+  db.deleted.push({ id: id, ts: new Date().toISOString() });
+  db.contas = db.contas.filter(x => x.id !== id);
+  saveLocal(); pushCloud(); render(); toast('Conta excluída.');
+}
+
+function excluirAplicacao(id){
+  const a = byId(db.aplicacoes || [], id);
+  if (!a) return;
+  if (!excluirComTransferencia('aplicacoes', id, a.nome, db.aplicacoes, 'aplicação')) return;
+  db.deleted = db.deleted || [];
+  db.deleted.push({ id: id, ts: new Date().toISOString() });
+  db.aplicacoes = db.aplicacoes.filter(x => x.id !== id);
+  saveLocal(); pushCloud(); render(); toast('Aplicação excluída.');
 }
 
 /* ---------- clique global ---------- */
@@ -5070,7 +5228,10 @@ async function acaoEntrar(){
 async function finalizarEntrada(){
   /* com a chave na mão, abre a base local e junta com a nuvem */
   const local = PAYLOAD && PAYLOAD.ct ? await abrirPayload(PAYLOAD) : null;
-  db = local || defaultDB();
+  /* TODA base passa pela migração: a base pode ter sido criada antes de um
+     cadastro novo existir (centros de receita, contas, clientes...) e sem isso
+     as telas quebram e nada pode ser cadastrado. */
+  db = migrate(local || defaultDB());
   if (!db.chaves || !db.chaves.length) db.chaves = PAYLOAD ? PAYLOAD.chaves : [];
   if (db.users.length && !byId(db.users, db.config.currentUser)) db.config.currentUser = db.users[0].id;
   if (!db.users.length) db.users = (PAYLOAD ? PAYLOAD.users : []).slice();
