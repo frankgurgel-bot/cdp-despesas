@@ -304,7 +304,7 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 <div class="versao-barra" id="versaoBarra">CDP v—</div>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '3.0.1';
+const APP_VERSION = '3.0.2';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -1268,7 +1268,14 @@ function loadPayload(){
     const s = localStorage.getItem(PAY_KEY) || localStorage.getItem(LS_KEY);
     if (!s) return null;
     const o = JSON.parse(s);
-    if (o && o.v === 3) return o;
+    /* v3 = formato antigo (com nomes fora da cifra); v4 = atual (índice opaco).
+       Aceitar só a v3 fazia o app descartar o cofre que ele mesmo gravou. */
+    if (o && (o.v === 3 || o.v === 4) && o.ct) {
+      if (!o.indice) o.indice = [];
+      if (!o.users) o.users = [];
+      if (!o.chaves) o.chaves = [];
+      return o;
+    }
     return null;                          /* base antiga: tratada na migração */
   } catch (e) { return null; }
 }
