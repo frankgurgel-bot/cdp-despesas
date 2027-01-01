@@ -314,6 +314,17 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 .previa-menu .pv i{font-size:18px;font-style:normal;color:var(--accent)}
 /* barra de baixo com poucos ícones fica centralizada */
 #tabs{grid-template-columns:repeat(5,1fr)}
+
+/* ---------- recorrentes (assinaturas) ---------- */
+.check-rec{display:flex;align-items:center;gap:9px;margin:10px 0 8px;cursor:pointer;font-size:13px}
+.check-rec input{width:18px;height:18px;accent-color:var(--accent);flex:0 0 auto}
+.rec-item{background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:11px 12px;margin-top:9px}
+.rec-item.off{opacity:.62}
+.rec-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.rec-top b{font-size:14px}
+.rec-valor{color:var(--accent);font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.rec-valor i{font-style:normal;font-size:10.5px;color:var(--muted);font-weight:600;margin-left:2px}
+.rec-item .row{margin-top:8px}
 </style>
 </head>
 <body>
@@ -330,7 +341,7 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 <div class="versao-barra" id="versaoBarra">CDP v—</div>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '3.0.4';
+const APP_VERSION = '3.1.0';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -403,9 +414,10 @@ let MODAL_USER = null;
 let toastT = null;
 const LISTAS = ['users', 'responsaveis', 'centros', 'centrosReceita', 'tipos', 'subtipos',
                'formas', 'cartoes', 'contas', 'aplicacoes', 'lancamentos', 'clientes',
-               'emprestimos', 'importados'];
+               'emprestimos', 'importados', 'recorrencias'];
 const COLS = ['users', 'responsaveis', 'centros', 'centrosReceita', 'tipos', 'subtipos',
-              'formas', 'cartoes', 'contas', 'aplicacoes', 'lancamentos', 'clientes', 'emprestimos'];
+              'formas', 'cartoes', 'contas', 'aplicacoes', 'lancamentos', 'clientes', 'emprestimos',
+              'recorrencias'];
 
 const SB_PADRAO = {
   provider: 'supabase',
@@ -467,7 +479,7 @@ function defaultDB(){
   const base = { version: 2, updatedAt: null, users: [], responsaveis: [], centros: [], tipos: [],
                  subtipos: [], formas: [], cartoes: [], lancamentos: [], faturasPago: {},
                  centrosReceita: [], contas: [], aplicacoes: [], clientes: [], emprestimos: [],
-                 importados: [],
+                 importados: [], recorrencias: [],
                  deleted: [], config: { currentUser: '' } };
   base.centros = comData(CENTRO_BASE.map((n, i) => ({ id: 'c_pad' + i, nome: n, tipo: 'pessoa' })), 'c_pad');
   /* responsável = quem fez a despesa; começa com as pessoas da família */
@@ -485,7 +497,8 @@ function migrate(o){
   const d = defaultDB();
   if (!o || typeof o !== 'object') return d;
   ['users', 'responsaveis', 'centros', 'centrosReceita', 'tipos', 'subtipos', 'formas',
-   'cartoes', 'contas', 'aplicacoes', 'lancamentos', 'clientes', 'emprestimos', 'importados']
+   'cartoes', 'contas', 'aplicacoes', 'lancamentos', 'clientes', 'emprestimos', 'importados',
+   'recorrencias']
     .forEach(k => { if (!Array.isArray(o[k])) o[k] = []; });
   if (!o.faturasPago || typeof o.faturasPago !== 'object') o.faturasPago = {};
   if (!o.config) o.config = { currentUser: '' };
@@ -717,7 +730,7 @@ function repararBase(o){
   if (!o) return false;
   const campos = ['users', 'responsaveis', 'centros', 'centrosReceita', 'tipos', 'subtipos',
     'formas', 'cartoes', 'contas', 'aplicacoes', 'lancamentos', 'clientes', 'emprestimos',
-    'importados', 'deleted'];
+    'importados', 'recorrencias', 'deleted'];
   let mudou = false;
   campos.forEach(k => { if (!Array.isArray(o[k])) { o[k] = []; mudou = true; } });
   if (!o.faturasPago || typeof o.faturasPago !== 'object') { o.faturasPago = {}; mudou = true; }
@@ -1214,6 +1227,7 @@ async function pullCloud(silent){
       await pushCloud(true);
     }
     cfg.lastSync = new Date().toISOString(); saveCfg(); setSync('nuvem');
+    if (typeof gerarRecorrencias === 'function') { try { await gerarRecorrencias(true); } catch (e) {} }
     if (!silent) { toast('Base atualizada.'); render(); }
     return true;
   } catch (e) {
@@ -1379,6 +1393,7 @@ const SECOES_CADASTRO = [
   ['cartoes',      'Cartões',               '🏦', 'Cartões de crédito'],
   ['contas',       'Contas bancárias',      '🏛️', 'Bancos e contas'],
   ['aplicacoes',   'Aplicações',            '📈', 'Investimentos'],
+  ['recorrentes',  'Assinaturas',           '🔁', 'Cobranças que repetem todo mês'],
   ['usuarios',     'Usuários',              '🔑', 'Quem entra no sistema'],
   ['menu',         'Menu do app',           '📱', 'Quais ícones aparecem embaixo'],
   ['ajustes',      'Ajustes',               '⚙️', 'Conta, sincronização, instalar']
@@ -1414,6 +1429,7 @@ function viewCadastros(){
   else if (sec === 'aplicacoes') body = cadAplicacoes();
   else if (sec === 'usuarios') body = cadUsuarios();
   else if (sec === 'menu') body = cadMenuApp();
+  else if (sec === 'recorrentes') body = viewRecorrencias();
   else body = viewAjustes();
 
   return '<div class="card topo-secao">' +
@@ -2116,6 +2132,7 @@ function viewLancar(){
   const subs = centroId ? subtiposDoCentro(centroId) : [];
   const filhos = F.subtipoId ? subsDoSubtipo(F.subtipoId) : [];
   const parcelado = F.parcelado === true;
+  const recorrente = F.recorrente === true;
 
   const cartaoOpt = db.cartoes.length
     ? selectOpts(db.cartoes.map(c => [c.id, c.nome]), F.cartaoId || (db.cartoes[0] && db.cartoes[0].id))
@@ -2185,8 +2202,9 @@ function viewLancar(){
       <div class="card-in">
         <b>Como foi pago</b>
         <div class="seg small" id="segParc">
-          <button class="${parcelado ? '' : 'on'}" data-parc="0">À vista</button>
-          <button class="${parcelado ? 'on' : ''}" data-parc="1">Parcelado</button>
+          <button class="${!parcelado && !recorrente ? 'on' : ''}" data-modo="avista">À vista</button>
+          <button class="${parcelado ? 'on' : ''}" data-modo="parcelado">Parcelado</button>
+          <button class="${recorrente ? 'on' : ''}" data-modo="recorrente">Recorrente</button>
         </div>
         <div id="boxParcelas" style="${parcelado ? '' : 'display:none'}">
           <div class="grid2">
@@ -2209,6 +2227,20 @@ function viewLancar(){
             </label>
           </div>
           <div class="hint" id="prevParcela"></div>
+        </div>
+        <div id="boxRecorrente" style="${recorrente ? '' : 'display:none'}">
+          <div class="hint">Cobrança que se repete <b>todo mês</b> na fatura deste cartão até você
+            cancelar — assinatura, mensalidade, academia. Cada mês vira um lançamento próprio.</div>
+          <label class="check-rec">
+            <input type="checkbox" id="f_semfim"${F.semFim === false ? '' : ' checked'}>
+            <span>Sem data para terminar (vai até eu cancelar)</span>
+          </label>
+          <div id="boxFimRec" class="grid2">
+            <label>Repetir por quantos meses
+              <input type="text" inputmode="numeric" id="f_meses_rec" value="${esc(F.mesesRec || '')}" placeholder="ex.: 12">
+            </label>
+          </div>
+          <div class="hint" id="prevRec"></div>
         </div>
       </div>
     </div>
@@ -2240,6 +2272,7 @@ function viewLancar(){
 function formValues(){
   const parcOn = $('#boxParcelas') && $('#boxParcelas').style.display !== 'none';
   const jurosOn = $('#boxJuros') && $('#boxJuros').style.display !== 'none';
+  const recOn = $('#boxRecorrente') && $('#boxRecorrente').style.display !== 'none';
   return {
     tipoReg: $('#segTipo .on').dataset.tipo,
     data: $('#f_data').value,
@@ -2258,6 +2291,9 @@ function formValues(){
     comJuros: !!(jurosOn && $('#f_juros') && $('#f_juros').value === '1'),
     parcelaValor: ($('#f_parcvalor') && jurosOn) ? num($('#f_parcvalor').value) : 0,
     totalPago: ($('#f_total') && jurosOn) ? num($('#f_total').value) : 0,
+    recorrente: !!recOn,
+    semFim: $('#f_semfim') ? $('#f_semfim').checked : true,
+    mesesRec: ($('#f_meses_rec') ? num($('#f_meses_rec').value) : 0) || 0,
     obs: $('#f_obs').value.trim()
   };
 }
@@ -2268,6 +2304,22 @@ function atualizaPreview(){
   if (!prev) return;
   const forma = byId(db.formas, f.formaId);
   if (!forma || !forma.credito) { prev.textContent = ''; return; }
+  if (f.recorrente) {
+    prev.textContent = '';
+    const pr = $('#prevRec');
+    if (pr) {
+      const mk0 = competenciaCartao(f.data || todayISO(), f.cartaoId);
+      if (f.semFim) {
+        pr.innerHTML = '<b>' + money(f.valor) + '</b> por mês, a partir de ' + mlab(mk0) +
+          '. Vai repetir até você cancelar em <b>Cadastros → Assinaturas</b>.';
+      } else {
+        const n = Math.max(1, Math.floor(f.mesesRec || 1));
+        pr.innerHTML = '<b>' + money(f.valor) + '</b> por mês, em ' + n + ' mês(es): de ' +
+          mlab(mk0) + ' a ' + mlab(addMonths(mk0, n - 1)) + ' · total <b>' + money(f.valor * n) + '</b>.';
+      }
+    }
+    return;
+  }
   if (!f.parcelado) { prev.textContent = 'À vista: entra inteiro em uma fatura.'; return; }
 
   const n = Math.max(2, f.parcelas || 2);
@@ -2352,6 +2404,68 @@ function salvarLancamento(){
   }
 
   const mk = credito ? competenciaCartao(f.data, f.cartaoId) : mkOf(f.data);
+
+  /* RECORRENTE: cria a regra e já gera as cobranças até o mês atual (e as
+     futuras, quando a pessoa define um prazo de meses). */
+  if (f.recorrente && credito) {
+    const semFim = f.semFim !== false || !f.mesesRec;
+    const n = semFim ? 0 : Math.max(1, Math.floor(f.mesesRec));
+    const regra = {
+      id: uid('rec'),
+      descricao: f.descricao,
+      valor: f.valor,
+      cartaoId: f.cartaoId,
+      formaId: f.formaId,
+      contaId: f.contaId || '',
+      responsavelId: f.responsavelId,
+      centroId: f.centroId,
+      subtipoId: f.subtipoId || '',
+      sub2Id: f.sub2Id || '',
+      detalheId: detalheId,
+      dataDespesa: f.data,
+      competenciaInicial: mk,
+      semFim: semFim,
+      meses: n,
+      /* prazo definido: a regra para sozinha no último mês */
+      fimCompetencia: semFim ? '' : addMonths(mk, n - 1),
+      ativa: true,
+      canceladaEm: '',
+      obs: f.obs,
+      criadoEm: agora,
+      updatedAt: agora
+    };
+    db.recorrencias = db.recorrencias || [];
+    db.recorrencias.push(regra);
+    /* gera agora até o mês atual; se o prazo é futuro, gera até o fim do prazo */
+    const hojeMk = mkOf(todayISO());
+    const ate = (!semFim && regra.fimCompetencia > hojeMk) ? regra.fimCompetencia : hojeMk;
+    const total = mesesEntre(mk, ate);
+    for (let i = 0; i <= Math.max(0, total); i++) {
+      const comp = addMonths(mk, i);
+      db.lancamentos.push({
+        id: uid('l'), grupoId: '', tipo: 'D',
+        dataLancamento: agora,
+        dataDespesa: i === 0 ? f.data : comp + '-01',
+        data: i === 0 ? f.data : comp + '-01',
+        valor: f.valor, descricao: f.descricao,
+        responsavelId: f.responsavelId,
+        centroId: f.centroId, formaId: f.formaId,
+        subtipoId: f.subtipoId || '', sub2Id: f.sub2Id || '', detalheId: detalheId,
+        cartaoId: f.cartaoId, contaId: f.contaId || '',
+        competencia: comp, parcela: '',
+        recorrenciaId: regra.id, recorrente: true,
+        obs: f.obs, criadoEm: agora, updatedAt: agora
+      });
+    }
+    saveLocal(); pushCloud();
+    ui.form = { responsavelId: f.responsavelId, centroId: f.centroId, formaId: f.formaId,
+                data: f.data, tipoReg: f.tipoReg, cartaoId: f.cartaoId };
+    toast('Assinatura criada: ' + money(f.valor) + '/mês' +
+      (semFim ? ', até você cancelar.' : ' por ' + n + ' mês(es).'));
+    render();
+    return;
+  }
+
   const grupo = f.parcelado && credito && f.parcelas > 1 ? uid('g') : '';
 
   if (grupo) {
@@ -4073,6 +4187,215 @@ function conferirFaturaCartao(cartaoId){
 
 
 /* ============================================================
+   RECORRENTES
+   ------------------------------------------------------------
+   Assinatura cobrada todo mês no cartão (Netflix, Spotify, academia)
+   até o cancelamento. A pessoa escolhe no Lançar, em "Como foi pago":
+   à vista, parcelado ou recorrente.
+
+   Como funciona: a recorrente é uma "regra" (db.recorrencias) e as
+   faturas dos meses já fechados/abertos são preenchidas por
+   gerarRecorrencias(), que roda ao entrar e sempre que a base muda.
+   Ela gera a partir da primeira competência até a competência de
+   hoje (inclusive), e para no mês de cancelamento.
+
+   Cuidados:
+   - não duplica: cada lançamento recorrente carrega recorrenciaId e
+     competencia; antes de criar, confere se já existe aquele par;
+   - o mês do cancelamento continua valendo (a assinatura foi paga);
+     o que para é a partir do mês seguinte;
+   - lançamento alterado à mão (updatedAt diferente do de criação) não
+     é recriado nem apagado pela geração;
+   - cancelar é tombstone: some do aparelho e da nuvem e não volta.
+   ============================================================ */
+
+/* quantos meses cabem entre duas competências */
+function mesesEntre(mkA, mkB){
+  const a = String(mkA).split('-').map(Number), b = String(mkB).split('-').map(Number);
+  return (b[0] - a[0]) * 12 + (b[1] - a[1]);
+}
+
+function recorrenciasAtivas(){
+  return (db.recorrencias || []).filter(r => r.ativa !== false);
+}
+
+/* cancela: nada mais é gerado a partir do mês seguinte ao informado */
+function cancelarRecorrencia(id){
+  const r = byId(db.recorrencias || [], id);
+  if (!r) return false;
+  const mesFim = mkOf(todayISO());
+  r.ativa = false;
+  r.canceladaEm = hojeCompleto();
+  /* o mês corrente continua valendo: a assinatura do mês já foi cobrada */
+  r.fimCompetencia = mesFim;
+  mark(r);
+  saveLocal(); pushCloud(); render();
+  toast('Assinatura cancelada. O mês de ' + mlab(mesFim) + ' continua valendo.');
+  return true;
+}
+
+/* reativa: volta a gerar do mês atual em diante */
+function reativarRecorrencia(id){
+  const r = byId(db.recorrencias || [], id);
+  if (!r) return false;
+  r.ativa = true;
+  r.canceladaEm = '';
+  r.fimCompetencia = '';
+  mark(r);
+  saveLocal(); pushCloud(); render();
+  toast('Assinatura reativada.');
+  return true;
+}
+
+function excluirRecorrencia(id){
+  const r = byId(db.recorrencias || [], id);
+  if (!r) return false;
+  const n = (db.lancamentos || []).filter(l => l.recorrenciaId === id).length;
+  if (!confirmar('Excluir a assinatura "' + r.descricao + '"?\n\nOs ' + n +
+    ' lançamentos já gerados continuam no histórico (você pode apagá-los um a um).')) return false;
+  db.deleted = db.deleted || [];
+  db.deleted.push({ id: id, ts: new Date().toISOString() });
+  db.recorrencias = (db.recorrencias || []).filter(x => x.id !== id);
+  saveLocal(); pushCloud(); render();
+  toast('Assinatura excluída.');
+  return true;
+}
+
+function hojeCompleto(){ return new Date().toISOString(); }
+
+/* gera os lançamentos que faltam para cada recorrente ativa.
+   Devolve quantos criou. Roda em silêncio (sem toast) — quem chama avisa. */
+function gerarRecorrencias(silencioso){
+  if (!db || !db.lancamentos) return 0;
+  const agora = hojeCompleto();
+  const hoje = mkOf(todayISO());
+  const criados = [];
+  (db.recorrencias || []).forEach(r => {
+    /* de onde começar: a primeira competência da assinatura */
+    const inicio = r.competenciaInicial || mkOf(r.dataDespesa || todayISO());
+    /* até onde ir:
+       - prazo definido (ex.: 12 meses): até o último mês do prazo, como no parcelado;
+       - sem prazo: até o mês atual, e um mês a mais quando o dia da cobrança já passou;
+       - cancelada: até o mês do cancelamento (aquele mês ainda foi cobrado). */
+    let ultimo;
+    if (r.fimCompetencia) ultimo = String(r.fimCompetencia);
+    else {
+      ultimo = hoje;
+      const diaCob = parseInt(String(r.dataDespesa || '').slice(8, 10), 10) || 0;
+      const diaHoje = parseInt(String(todayISO()).slice(8, 10), 10) || 0;
+      if (diaCob && diaHoje >= diaCob) ultimo = addMonths(hoje, 1);
+    }
+    /* assinatura cancelada não cresce: nada depois do mês do cancelamento */
+    if (r.ativa === false && r.fimCompetencia && String(r.fimCompetencia) < ultimo) {
+      ultimo = String(r.fimCompetencia);
+    }
+    const total = mesesEntre(inicio, ultimo);
+    if (total < 0) return;
+
+    for (let i = 0; i <= total; i++) {
+      const comp = addMonths(inicio, i);
+      const jaTem = (db.lancamentos || []).some(l => l.recorrenciaId === r.id && l.competencia === comp);
+      if (jaTem) continue;
+      /* a base do valor pode mudar; usa o valor atual da assinatura */
+      const l = {
+        id: uid('l'),
+        grupoId: '',
+        tipo: 'D',
+        dataLancamento: agora,
+        dataDespesa: comp + '-01',
+        data: comp + '-01',
+        valor: r.valor,
+        descricao: r.descricao,
+        responsavelId: r.responsavelId,
+        centroId: r.centroId,
+        formaId: r.formaId,
+        subtipoId: r.subtipoId || '',
+        sub2Id: r.sub2Id || '',
+        detalheId: r.detalheId || r.subtipoId || '',
+        cartaoId: r.cartaoId,
+        contaId: r.contaId || '',
+        competencia: comp,
+        parcela: '',
+        recorrenciaId: r.id,
+        recorrente: true,
+        obs: r.obs || '',
+        criadoEm: agora,
+        updatedAt: agora
+      };
+      /* mantém o DIA da cobrança em todos os meses (ex.: assinatura no dia 10) */
+      const diaCobranca = String(r.dataDespesa || '').slice(8, 10) || '01';
+      const p2 = comp.split('-');
+      const diaFinal = String(Math.min(parseInt(diaCobranca, 10) || 1,
+        daysInMonth(parseInt(p2[0], 10), parseInt(p2[1], 10)))).padStart(2, '0');
+      l.dataDespesa = comp + '-' + diaFinal;
+      l.data = l.dataDespesa;
+      if (i === 0 && r.dataDespesa) { l.dataDespesa = r.dataDespesa; l.data = r.dataDespesa; }
+      db.lancamentos.push(l);
+      criados.push(comp);
+    }
+  });
+  if (criados.length) {
+    saveLocal(); pushCloud();
+    if (!silencioso) {
+      render();
+      const ultima = criados.sort().slice(-1)[0];
+      toast(criados.length + ' lançamento(s) de assinatura gerado(s) até ' + mlab(ultima) + '.');
+    }
+  }
+  return criados.length;
+}
+
+/* ---------- tela: cadastro → Assinaturas recorrentes ---------- */
+function viewRecorrencias(){
+  const lista = (db.recorrencias || []).slice()
+    .sort((a, b) => (b.ativa !== false) - (a.ativa !== false) || String(a.descricao).localeCompare(String(b.descricao)));
+  const hoje = mkOf(todayISO());
+
+  const totalMes = recorrenciasAtivas()
+    .filter(r => !r.fimCompetencia || String(r.fimCompetencia) >= hoje)
+    .reduce((s, r) => s + (Number(r.valor) || 0), 0);
+
+  const linha = r => {
+    const ativa = r.ativa !== false;
+    const cartao = byId(db.cartoes || [], r.cartaoId);
+    const resp = byId(db.responsaveis || [], r.responsavelId);
+    const centro = byId(db.centros || [], r.centroId);
+    const gerados = (db.lancamentos || []).filter(l => l.recorrenciaId === r.id).length;
+    return '<div class="rec-item' + (ativa ? '' : ' off') + '">' +
+      '<div class="rec-top">' +
+        '<b>' + esc(r.descricao) + '</b>' +
+        '<span class="rec-valor">' + money(r.valor) + '<i>/mês</i></span>' +
+      '</div>' +
+      '<div class="mini muted">' + esc(cartao ? cartao.nome : 'sem cartão') +
+        (centro ? ' · ' + esc(centro.nome) : '') +
+        (resp ? ' · ' + esc(resp.nome) : '') +
+        ' · desde ' + mlab(r.competenciaInicial || mkOf(r.dataDespesa || todayISO())) +
+        ' · ' + gerados + ' cobrança(s) lançada(s)' +
+      '</div>' +
+      (ativa
+        ? '<div class="row"><button class="btn xs" data-cancelar-rec="' + r.id + '">Cancelar assinatura</button>' +
+          '<button class="btn xs danger" data-excluir-rec="' + r.id + '">Excluir</button></div>'
+        : '<div class="mini">Cancelada em ' + (r.canceladaEm ? fmtD(String(r.canceladaEm).slice(0, 10)) : '—') +
+          ' · última cobrança ' + mlab(r.fimCompetencia || hoje) + '</div>' +
+          '<div class="row"><button class="btn xs" data-reativar-rec="' + r.id + '">Reativar</button>' +
+          '<button class="btn xs danger" data-excluir-rec="' + r.id + '">Excluir</button></div>') +
+    '</div>';
+  };
+
+  return '<div class="card">' +
+    '<div class="row between"><b>Assinaturas recorrentes</b>' +
+      '<button class="btn xs" data-go="lancar">＋ Nova</button></div>' +
+    '<div class="hint">Cobranças que se repetem todo mês no cartão até você cancelar (assinaturas, mensalidades). ' +
+      'Cada mês entra na fatura do cartão automaticamente.</div>' +
+    (lista.length
+      ? '<div class="kpi" style="margin:10px 0"><span>Total por mês</span><b>' + money(totalMes) + '</b></div>' +
+        lista.map(linha).join('')
+      : '<div class="hint">Nenhuma assinatura ainda. Em <b>Lançar</b>, escolha o cartão e marque <b>Recorrente</b>.</div>') +
+  '</div>';
+}
+
+
+/* ============================================================
    CONSULTAS — resumos prontos, tudo com envio pelo WhatsApp
    ============================================================ */
 
@@ -4548,6 +4871,12 @@ function salvarFormAtual(){
     cartaoId: g('f_cartao'),
     parcelaValor: g('f_parcvalor'),
     totalPago: g('f_total'),
+    sub2Id: g('f_sub2'),
+    parcelas: g('f_parc') ? Number(String(g('f_parc')).replace(',', '.')) || 2 : 2,
+    juros: g('f_juros'),
+    /* recorrência: preserve o que a pessoa escolheu ao trocar de modo */
+    semFim: (function(){ const e = document.getElementById('f_semfim'); return e ? e.checked : (ui.form.semFim !== false); })(),
+    mesesRec: g('f_meses_rec'),
     obs: g('f_obs')
   });
 }
@@ -4596,7 +4925,7 @@ function excluirAplicacao(id){
 
 /* ---------- clique global ---------- */
 function onClickHandler(ev){
-  const b = ev.target.closest('button, [data-go], [data-tab], [data-cad], [data-aba], [data-parc]');
+  const b = ev.target.closest('button, [data-go], [data-tab], [data-cad], [data-aba], [data-parc], [data-modo], [data-cancelar-rec], [data-reativar-rec], [data-excluir-rec], [data-gerar-rec]');
 
   /* clique fora do painel "Mais" fecha o painel */
   if (ui.menuMais && !ev.target.closest('#menuMais') && !ev.target.closest('#tabMais')) {
@@ -4625,12 +4954,26 @@ function onClickHandler(ev){
     ui.rep.extratos = b.dataset.aba === 'extratos';
     render(); return;
   }
+  if (b.dataset.modo) {
+    /* à vista | parcelado | recorrente — uma escolha por vez */
+    salvarFormAtual();
+    const m = b.dataset.modo;
+    ui.form.parcelado = m === 'parcelado';
+    ui.form.recorrente = m === 'recorrente';
+    if (ui.form.recorrente && ui.form.semFim === undefined) ui.form.semFim = true;
+    render();
+    return;
+  }
   if (b.dataset.parc) {
     salvarFormAtual();
     ui.form.parcelado = b.dataset.parc === '1';
     render();
     return;
   }
+  if (b.dataset.cancelarRec) { cancelarRecorrencia(b.dataset.cancelarRec); return; }
+  if (b.dataset.reativarRec) { reativarRecorrencia(b.dataset.reativarRec); return; }
+  if (b.dataset.excluirRec) { excluirRecorrencia(b.dataset.excluirRec); return; }
+  if (b.dataset.gerarRec !== undefined) { gerarRecorrencias(false); return; }
   if (b.dataset.editar) {
     const p = b.dataset.editar.split(':');
     if (p[0] === 'subtipos') { ui.cadEdit = { kind: 'subtipos', id: p[1] }; render(); window.scrollTo(0, 0); return; }
@@ -5035,7 +5378,7 @@ function onInputHandler(ev){
     const box = $('#boxCartao');
     if (box) box.style.display = cred ? '' : 'none';
     ui.form.formaId = t.value;
-    if (!cred) ui.form.parcelado = false;
+    if (!cred) { ui.form.parcelado = false; ui.form.recorrente = false; }
     atualizaPreview();
     return;
   }
@@ -5062,6 +5405,15 @@ function onInputHandler(ev){
     }
     return;
   }
+  if (t.id === 'f_semfim') {
+    /* sem fim = não pede quantidade de meses */
+    const box = $('#boxFimRec');
+    if (box) box.style.display = t.checked ? 'none' : '';
+    ui.form.semFim = t.checked;
+    atualizaPreview();
+    return;
+  }
+  if (t.id === 'f_meses_rec') { atualizaPreview(); return; }
   if (t.id === 'fat_mes' || t.id === 'fat_soaberto') { drawFaturas(); return; }
   if (t.id === 'f_parc' || t.id === 'f_juros' || t.id === 'f_data' || t.id === 'f_valor' ||
       t.id === 'f_parcvalor' || t.id === 'f_total' || t.id === 'f_cartao') {
@@ -5161,7 +5513,7 @@ const CAMPOS_SECRETOS = ['centros', 'subtipos', 'formas', 'cartoes', 'lancamento
    ao outro aparelho nem à nuvem. Agora a lista é a mesma de LISTAS. */
 const CAMPOS_SEGREDO = ['users', 'responsaveis', 'centros', 'centrosReceita', 'tipos',
   'subtipos', 'formas', 'cartoes', 'contas', 'aplicacoes', 'lancamentos',
-  'clientes', 'emprestimos', 'importados'];
+  'clientes', 'emprestimos', 'importados', 'recorrencias'];
 
 function segredoDe(o){
   o = o || db || {};
@@ -5657,6 +6009,8 @@ async function finalizarEntrada(){
   if (eu) { SESSAO.nome = eu.nome; SESSAO.papel = eu.papel || 'membro'; salvarSessao(); }
   await saveLocal();
   if (syncReady()) { await pullCloud(true); }
+  /* assinaturas recorrentes: preenche as faturas que faltam até o mês atual */
+  if (typeof gerarRecorrencias === 'function') { try { await gerarRecorrencias(true); } catch (e) {} }
   render();
   toast('Bem-vindo' + (SESSAO.nome ? ', ' + SESSAO.nome.split(' ')[0] : '') + '.');
 }
