@@ -304,7 +304,7 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 <div class="versao-barra" id="versaoBarra">CDP v—</div>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '2.8.0';
+const APP_VERSION = '2.9.0';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -5126,11 +5126,59 @@ async function acharPorEmail(entrada){
   return null;
 }
 
+/* ---------- bloqueio progressivo ----------
+   Freia quem fica tentando senha. O contador fica no aparelho; se houver
+   servidor, a mesma chave pode ser checada na nuvem. */
+const CHAVE_TENT = 'scp.tentativas.v1';
+
+function lerTentativas(){
+  try { return JSON.parse(localStorage.getItem(CHAVE_TENT) || '{}') || {}; }
+  catch (e) { return {}; }
+}
+function gravarTentativas(o){
+  try { localStorage.setItem(CHAVE_TENT, JSON.stringify(o)); } catch (e) {}
+}
+function esperaAtual(entrada){
+  const t = lerTentativas();
+  const k = String(entrada || '').toLowerCase().trim();
+  const r = t[k];
+  if (!r || !r.ate) return 0;
+  const falta = r.ate - Date.now();
+  return falta > 0 ? Math.ceil(falta / 1000) : 0;
+}
+function registrarErro(entrada){
+  const t = lerTentativas();
+  const k = String(entrada || '').toLowerCase().trim();
+  const r = t[k] || { n: 0, ate: 0 };
+  r.n = (r.n || 0) + 1;
+  /* 5 erros: 1 min · 10: 5 min · 20: 30 min */
+  let seg = 0;
+  if (r.n >= 20) seg = 1800;
+  else if (r.n >= 10) seg = 300;
+  else if (r.n >= 5) seg = 60;
+  if (seg) r.ate = Date.now() + seg * 1000;
+  t[k] = r;
+  gravarTentativas(t);
+  return r;
+}
+function limparTentativas(entrada){
+  const t = lerTentativas();
+  delete t[String(entrada || '').toLowerCase().trim()];
+  gravarTentativas(t);
+}
+
 async function entrarComEmail(entrada, senha){
+  const espera = esperaAtual(entrada);
+  if (espera) {
+    return { ok: false, erro: 'Muitas tentativas. Espere ' +
+      (espera >= 60 ? Math.ceil(espera / 60) + ' minuto(s)' : espera + ' segundo(s)') + ' e tente de novo.' };
+  }
   const u = await acharPorEmail(entrada);
   /* mensagem única: não revela se o e-mail/nome existe na base */
-  if (!u) return { ok: false, erro: 'e-mail/nome ou senha incorretos' };
-  return entrarCom(u.id, senha);
+  if (!u) { registrarErro(entrada); return { ok: false, erro: 'e-mail/nome ou senha incorretos' }; }
+  const r = await entrarCom(u.id, senha);
+  if (r.ok) limparTentativas(entrada); else registrarErro(entrada);
+  return r;
 }
 
 async function entrarCom(userId, senha){
