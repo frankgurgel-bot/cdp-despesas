@@ -304,7 +304,7 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 <div class="versao-barra" id="versaoBarra">CDP v—</div>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '2.6.0';
+const APP_VERSION = '2.7.0';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -375,6 +375,9 @@ let ui = { tab: 'lancar', form: {}, hist: {}, rep: {}, cad: '', fat: {}, cons: {
 let cfg = { cloudUrl: '', token: '', lastSync: null, mode: 'local', provider: '', sbUrl: '', sbKey: '' };
 let MODAL_USER = null;
 let toastT = null;
+const LISTAS = ['users', 'responsaveis', 'centros', 'centrosReceita', 'tipos', 'subtipos',
+               'formas', 'cartoes', 'contas', 'aplicacoes', 'lancamentos', 'clientes',
+               'emprestimos', 'importados'];
 const COLS = ['users', 'responsaveis', 'centros', 'centrosReceita', 'tipos', 'subtipos',
               'formas', 'cartoes', 'contas', 'aplicacoes', 'lancamentos', 'clientes', 'emprestimos'];
 
@@ -395,13 +398,14 @@ const SB_PADRAO = {
    cartoes  : Cartões de crédito (fechamento, vencimento)
    lancamentos: um registro por parcela
    ============================================================ */
-const CENTROS_PADRAO = ['Frank', 'Clara', 'Filhos', 'Pais', 'Icavel', 'Assisvel',
-                        'Auto Posto Icavel', 'Construção Clínica'];
-const RESPONSAVEIS_PADRAO = ['Frank', 'Clara', 'Filhos', 'Sogros'];
+/* ponto de partida — semeado só na base nova */
+const CENTRO_BASE = ['Frank', 'Clara', 'Filhos', 'Pais', 'Icavel', 'Assisvel',
+                     'Auto Posto Icavel', 'Construção Clínica'];
+const RESPONSAVEL_BASE = ['Frank', 'Clara', 'Filhos', 'Sogros'];
 
 /* centro de receita = de onde vêm os créditos */
-const RECEITAS_PADRAO = ['Aluguéis', 'Salários', 'Recebimento de empréstimos',
-                         'Aposentadoria', 'Vendas', 'Outros créditos'];
+const RECEITA_BASE = ['Aluguéis', 'Salários', 'Recebimento de empréstimos',
+                      'Aposentadoria', 'Vendas', 'Outros créditos'];
 
 const FORMAS_PADRAO = [
   { nome: 'Cartão de Crédito', credito: true },
@@ -422,16 +426,28 @@ const TIPOS_PADRAO = [
   { nome: 'Outros',      subs: ['Diversos'] }
 ];
 
+/* carimba a data de criação numa lista semeada */
+function comData(lista, prefixo){
+  const agora = new Date().toISOString();
+  return (lista || []).map((x, i) => ({
+    id: x.id || (prefixo + i),
+    nome: x.nome, tipo: x.tipo,
+    updatedAt: x.updatedAt || agora,
+    criadoEm: x.criadoEm || agora
+  }));
+}
+
 function defaultDB(){
   const base = { version: 2, updatedAt: null, users: [], responsaveis: [], centros: [], tipos: [],
                  subtipos: [], formas: [], cartoes: [], lancamentos: [], faturasPago: {},
                  centrosReceita: [], contas: [], aplicacoes: [], clientes: [], emprestimos: [],
                  importados: [],
                  deleted: [], config: { currentUser: '' } };
-  base.centros = CENTROS_PADRAO.map((n, i) => ({ id: 'c_pad' + i, nome: n, tipo: 'pessoa' }));
+  base.centros = comData(CENTRO_BASE.map((n, i) => ({ id: 'c_pad' + i, nome: n, tipo: 'pessoa' })), 'c_pad');
   /* responsável = quem fez a despesa; começa com as pessoas da família */
-  base.responsaveis = RESPONSAVEIS_PADRAO.map((n, i) => ({ id: 'r_pad' + i, nome: n }));
-  base.centrosReceita = RECEITAS_PADRAO.map((n, i) => ({ id: 'cr_pad' + i, nome: n }));
+  base.responsaveis = comData(RESPONSAVEL_BASE.map((n, i) => ({ id: 'r_pad' + i, nome: n })), 'r_pad');
+  base.centrosReceita = comData(RECEITA_BASE.map((n, i) => ({ id: 'cr_pad' + i, nome: n })), 'cr_pad');
+  base.semeado = true;
   base.formas  = FORMAS_PADRAO.map((f, i) => ({ id: 'f_' + i, nome: f.nome, credito: !!f.credito, debito: !!f.debito }));
   /* subtipos e sub-subtipos são cadastrados pelo usuário, dentro de cada centro:
      a base nova começa sem nenhum, para não impor uma classificação errada */
@@ -445,9 +461,6 @@ function migrate(o){
   ['users', 'responsaveis', 'centros', 'centrosReceita', 'tipos', 'subtipos', 'formas',
    'cartoes', 'contas', 'aplicacoes', 'lancamentos', 'clientes', 'emprestimos', 'importados']
     .forEach(k => { if (!Array.isArray(o[k])) o[k] = []; });
-  if (!o.centrosReceita.length) {
-    o.centrosReceita = RECEITAS_PADRAO.map((n, i) => ({ id: 'cr_pad' + i, nome: n }));
-  }
   if (!o.faturasPago || typeof o.faturasPago !== 'object') o.faturasPago = {};
   if (!o.config) o.config = { currentUser: '' };
   o.deleted = Array.isArray(o.deleted) ? o.deleted : [];
@@ -498,12 +511,7 @@ function migrate(o){
   if (!o.formas.length) o.formas = d.formas;
   o.formas.forEach((f, i) => { if (!f.id) f.id = 'f_' + i; });
 
-  if (!o.centros.length) o.centros = d.centros;
   o.centros.forEach(c => { if (!c.tipo) c.tipo = 'pessoa'; });
-
-  if (!o.responsaveis.length) {
-    o.responsaveis = RESPONSAVEIS_PADRAO.map((n, i) => ({ id: 'r_pad' + i, nome: n }));
-  }
   /* lançamento antigo sem responsável: assume quem tem o mesmo nome do centro */
   o.lancamentos.forEach(l => {
     if (!l.responsavelId) {
@@ -626,6 +634,58 @@ function vencimentoFatura(mk, cartaoId){
   return alvo + '-' + pad2(d);
 }
 
+/* ============================================================
+   MESCLAGEM QUE NÃO RESSUSCITA ITEM APAGADO
+   ------------------------------------------------------------
+   O banco não tem "apagar": ele junta as listas. Se um aparelho
+   ainda tem o item antigo, ele voltaria. Aqui o item só fica de
+   fora quando existe um tombstone (db.deleted) para ele.
+   ============================================================ */
+function mesclarLista(nome, a, b, tombstones){
+  const mapa = {};
+  (a || []).forEach(x => { if (x && x.id) mapa[x.id] = x; });
+  (b || []).forEach(x => {
+    if (!x || !x.id) return;
+    const ex = mapa[x.id];
+    if (!ex) { mapa[x.id] = x; return; }
+    if (!mesclarDeveTrocar(ex, x, nome)) return;
+    mapa[x.id] = x;
+    /* config é um objeto: junta campo a campo */
+    if (nome === 'config' && ex && typeof ex === 'object') {
+      mapa[x.id] = Object.assign({}, ex, x);
+    }
+  });
+  return Object.keys(mapa).map(id => mapa[id]);
+}
+
+/* regra de qual lado ganha: o mais recente; no empate, o que veio de fora */
+function mesclarDeveTrocar(ex, novo, nome){
+  const te = ex.updatedAt || ex.criadoEm || '';
+  const tn = novo.updatedAt || novo.criadoEm || '';
+  /* item sem data (base antiga) nunca ganha de um item com data */
+  if (!te && !tn) return true;   /* ninguém sabe qual é mais novo: fica o de fora */
+  if (!te) return true;
+  if (!tn) return false;
+  return tn >= te;
+}
+
+/* junta duas bases aplicando tombstones (o que foi apagado não volta) */
+function mesclarBases(local, remoto){
+  const lixo = {};
+  ((remoto && remoto.deleted) || []).concat((local && local.deleted) || [])
+    .forEach(d => { if (d && d.id) lixo[d.id] = d; });
+  const saida = Object.assign({}, local || {}, remoto || {});
+  LISTAS.forEach(k => {
+    saida[k] = mesclarLista(k, (local && local[k]) || [], (remoto && remoto[k]) || [], lixo)
+      .filter(x => !lixo[x.id]);
+  });
+  /* faturas pagas: junta pelo carimbo mais novo */
+  saida.faturasPago = Object.assign({}, (remoto && remoto.faturasPago) || {}, (local && local.faturasPago) || {});
+  saida.deleted = Object.keys(lixo).map(id => lixo[id]);
+  saida.config = Object.assign({}, (remoto && remoto.config) || {}, (local && local.config) || {});
+  return saida;
+}
+
 /* garante que a base tem todas as coleções e devolve se mudou algo */
 function repararBase(o){
   if (!o) return false;
@@ -636,12 +696,15 @@ function repararBase(o){
   campos.forEach(k => { if (!Array.isArray(o[k])) { o[k] = []; mudou = true; } });
   if (!o.faturasPago || typeof o.faturasPago !== 'object') { o.faturasPago = {}; mudou = true; }
   if (!o.config) { o.config = { currentUser: '' }; mudou = true; }
-  if (!o.centrosReceita.length) {
-    o.centrosReceita = RECEITAS_PADRAO.map((n, i) => ({ id: 'cr_pad' + i, nome: n }));
-    mudou = true;
-  }
-  if (!o.responsaveis.length) {
-    o.responsaveis = RESPONSAVEIS_PADRAO.map((n, i) => ({ id: 'r_pad' + i, nome: n }));
+  /* A LISTA PADRÃO É SÓ O PONTO DE PARTIDA.
+     Semeia uma única vez (na base nova). Depois disso, lista vazia é uma
+     escolha do usuário e NÃO pode ser reposta — senão o que ele apagou volta
+     na próxima sincronização. */
+  if (!o.semeado) {
+    if (!o.centros.length) o.centros = comData(CENTRO_BASE.map((n, i) => ({ id: 'c_pad' + i, nome: n, tipo: 'pessoa' })), 'c_pad');
+    if (!o.centrosReceita.length) o.centrosReceita = comData(RECEITA_BASE.map((n, i) => ({ id: 'cr_pad' + i, nome: n })), 'cr_pad');
+    if (!o.responsaveis.length) o.responsaveis = comData(RESPONSAVEL_BASE.map((n, i) => ({ id: 'r_pad' + i, nome: n })), 'r_pad');
+    o.semeado = true;
     mudou = true;
   }
   return mudou;
@@ -980,30 +1043,16 @@ function aplicarDelta(base, delta, preferBase){
 }
 
 function juntarComLocal(remoto){
-  if (!remoto) return db;
-  const local = db || { users: [], centros: [], subtipos: [], formas: [], cartoes: [], lancamentos: [], faturasPago: {}, deleted: [], config: {} };
-  const base = migrate(remoto);
-  /* une listas pelo updatedAt mais recente (função aplicarDelta já existente) */
-  aplicarDelta(base, {
-    users: local.users, centros: local.centros, subtipos: local.subtipos,
-    formas: local.formas, cartoes: local.cartoes, lancamentos: local.lancamentos,
-    faturasPago: local.faturasPago || {}, deleted: local.deleted || []
-  }, false);
-  /* apagado não volta: aplica os tombstones dos dois lados depois da união */
-  const lixo = {};
-  (base.deleted || []).concat(local.deleted || []).forEach(d => { if (d && d.id) lixo[d.id] = d; });
-  base.deleted = base.deleted || [];
-  Object.keys(lixo).forEach(id => {
-    COLS.forEach(k => { base[k] = (base[k] || []).filter(x => x.id !== id); });
-    delete (base.faturasPago || {})[id];
-    if (!base.deleted.some(x => x.id === id)) base.deleted.push(lixo[id]);
-  });
-  /* os embrulhos de senha também entram na união: sem isto, a senha
-     recém-definida sumia quando o app baixava a nuvem antes de enviar */
+  if (!remoto) return migrate(mesclarBases(db || defaultDB(), {}));
+  const local = db || defaultDB();
+  const base = mesclarBases(migrate(local), migrate(remoto));
+  /* os embrulhos de senha entram na união: sem isto a senha recém-definida
+     sumia quando o app baixava a nuvem antes de enviar */
   base.chaves = juntarChaves(base.chaves, local.chaves);
   base.config = base.config || {};
   const atual = (local.config || {}).currentUser;
-  base.config.currentUser = (base.users || []).some(u => u.id === atual) ? atual : (base.users[0] ? base.users[0].id : '');
+  base.config.currentUser = (base.users || []).some(u => u.id === atual)
+    ? atual : (base.users[0] ? base.users[0].id : '');
   if (typeof repararBase === 'function') repararBase(base);
   return base;
 }
@@ -4898,15 +4947,26 @@ async function abrirEmbrulho(senha, e){
 
 /* ---------- estrutura do que fica cifrado ---------- */
 const CAMPOS_SECRETOS = ['centros', 'subtipos', 'formas', 'cartoes', 'lancamentos'];
+/* TUDO que é da base entra no segredo cifrado.
+   Antes havia uma lista fixa aqui, e cada cadastro novo (centros de receita,
+   contas, clientes, empréstimos, importados) ficava de fora: nunca chegava
+   ao outro aparelho nem à nuvem. Agora a lista é a mesma de LISTAS. */
+const CAMPOS_SEGREDO = ['users', 'responsaveis', 'centros', 'centrosReceita', 'tipos',
+  'subtipos', 'formas', 'cartoes', 'contas', 'aplicacoes', 'lancamentos',
+  'clientes', 'emprestimos', 'importados'];
+
 function segredoDe(o){
   o = o || db || {};
-  const s = {
-    centros: o.centros || [], subtipos: o.subtipos || [], formas: o.formas || [],
-    cartoes: o.cartoes || [], lancamentos: o.lancamentos || [],
-    faturasPago: o.faturasPago || {}, deleted: o.deleted || [],
-    config: o.config || { currentUser: '' }, recuperacao: o.recuperacao || '',
-    versao: o.versao || 1
-  };
+  const s = {};
+  CAMPOS_SEGREDO.forEach(k => {
+    s[k] = Array.isArray(o[k]) ? o[k] : [];
+  });
+  s.faturasPago = o.faturasPago || {};
+  s.deleted = Array.isArray(o.deleted) ? o.deleted : [];
+  s.config = o.config || { currentUser: '' };
+  s.recuperacao = o.recuperacao || '';
+  s.semeado = o.semeado === true;
+  s.versao = o.versao || 1;
   return s;
 }
 function metaUsuarios(lista){
@@ -4933,13 +4993,11 @@ async function abrirPayload(p){
   if (!p || !p.ct) return null;
   const k = await chaveDaBase();
   const seg = await decifrarCom(k, p.iv, p.ct);
-  const out = {
-    version: 1, users: p.users || [], chaves: p.chaves || [],
-    centros: seg.centros || [], subtipos: seg.subtipos || [], formas: seg.formas || [],
-    cartoes: seg.cartoes || [], lancamentos: seg.lancamentos || [],
-    faturasPago: seg.faturasPago || {}, deleted: seg.deleted || [],
-    config: seg.config || { currentUser: '' }, recuperacao: seg.recuperacao || ''
-  };
+  const out = Object.assign({}, seg);
+  out.version = 2;
+  /* a lista de pessoas vem fora da cifra (precisa aparecer antes do login) */
+  out.users = p.users || seg.users || [];
+  out.chaves = p.chaves || seg.chaves || [];
   return migrate(out);
 }
 
