@@ -277,7 +277,7 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 <div class="versao-barra" id="versaoBarra">CDP v—</div>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '2.3.0';
+const APP_VERSION = '2.4.0';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -399,6 +399,7 @@ function defaultDB(){
   const base = { version: 2, updatedAt: null, users: [], responsaveis: [], centros: [], tipos: [],
                  subtipos: [], formas: [], cartoes: [], lancamentos: [], faturasPago: {},
                  centrosReceita: [], contas: [], aplicacoes: [], clientes: [], emprestimos: [],
+                 importados: [],
                  deleted: [], config: { currentUser: '' } };
   base.centros = CENTROS_PADRAO.map((n, i) => ({ id: 'c_pad' + i, nome: n, tipo: 'pessoa' }));
   /* responsável = quem fez a despesa; começa com as pessoas da família */
@@ -415,7 +416,7 @@ function migrate(o){
   const d = defaultDB();
   if (!o || typeof o !== 'object') return d;
   ['users', 'responsaveis', 'centros', 'centrosReceita', 'tipos', 'subtipos', 'formas',
-   'cartoes', 'contas', 'aplicacoes', 'lancamentos', 'clientes', 'emprestimos']
+   'cartoes', 'contas', 'aplicacoes', 'lancamentos', 'clientes', 'emprestimos', 'importados']
     .forEach(k => { if (!Array.isArray(o[k])) o[k] = []; });
   if (!o.centrosReceita.length) {
     o.centrosReceita = RECEITAS_PADRAO.map((n, i) => ({ id: 'cr_pad' + i, nome: n }));
@@ -1873,6 +1874,7 @@ function formValues(){
     centroReceitaId: $('#f_creceita') ? $('#f_creceita').value : '',
     centroId: $('#f_centro').value,
     formaId: $('#f_forma').value,
+    contaId: $('#f_conta') ? $('#f_conta').value : '',
     subtipoId: $('#f_subtipo').value,
     sub2Id: $('#f_sub2') ? $('#f_sub2').value : '',
     cartaoId: $('#f_cartao') ? $('#f_cartao').value : '',
@@ -1951,6 +1953,7 @@ function salvarLancamento(){
       l.sub2Id = f.sub2Id || '';
       l.detalheId = detalheId;
       l.cartaoId = credito ? f.cartaoId : '';
+      l.contaId = f.contaId || '';
       l.competencia = credito ? competenciaCartao(f.data, f.cartaoId) : mkOf(f.data);
       l.obs = f.obs;
       if (!credito) l.parcela = '';
@@ -1987,7 +1990,7 @@ function salvarLancamento(){
         valor: v, descricao: f.descricao,
         responsavelId: f.responsavelId,
         centroId: f.centroId, formaId: f.formaId, subtipoId: f.subtipoId, sub2Id: f.sub2Id || '', detalheId: detalheId,
-        cartaoId: f.cartaoId, competencia: addMonths(mk, i - 1),
+        cartaoId: f.cartaoId, contaId: f.contaId || '', competencia: addMonths(mk, i - 1),
         parcela: i + '/' + n, totalCompra: total, comJuros: !!f.comJuros,
         obs: f.obs, criadoEm: agora, updatedAt: agora
       });
@@ -2007,11 +2010,11 @@ function salvarLancamento(){
       responsavelId: f.responsavelId || '',
       centroReceitaId: f.centroReceitaId,
       centroId: '', subtipoId: '', sub2Id: '',
-      formaId: f.formaId, competencia: mk, parcela: '',
+      formaId: f.formaId, contaId: f.contaId || '', competencia: mk, parcela: '',
       obs: f.obs, criadoEm: agora, updatedAt: agora
     });
     saveLocal(); pushCloud();
-    ui.form = { tipoReg: 'R', centroReceitaId: f.centroReceitaId, formaId: f.formaId, data: f.data };
+    ui.form = { tipoReg: 'R', contaId: f.contaId, centroReceitaId: f.centroReceitaId, formaId: f.formaId, data: f.data };
     toast('Receita lançada.');
     render();
     return;
@@ -2023,7 +2026,7 @@ function salvarLancamento(){
     valor: f.valor, descricao: f.descricao,
     responsavelId: f.responsavelId,
     centroId: f.centroId, formaId: f.formaId, subtipoId: f.subtipoId, sub2Id: f.sub2Id || '', detalheId: detalheId,
-    cartaoId: credito ? f.cartaoId : '', competencia: mk, parcela: '',
+    cartaoId: credito ? f.cartaoId : '', contaId: f.contaId || '', competencia: mk, parcela: '',
     obs: f.obs, criadoEm: agora, updatedAt: agora
   });
   saveLocal(); pushCloud();
@@ -3173,7 +3176,7 @@ function viewExtratos(){
   else corpo = extratoCartoes();
   return '<div class="card"><div class="seg small wrap" id="segExt">' +
     nav.map(x => '<button data-ext="' + x[0] + '" class="' + (x[0] === t ? 'on' : '') + '">' + x[1] + '</button>').join('') +
-    '</div></div>' + corpo;
+    '</div><div class="row"><button class="btn primary" id="btnIrImportar">⇪ Importar extrato do banco</button></div></div>' + corpo;
 }
 
 function mesExtrato(){
@@ -3302,6 +3305,385 @@ function abrirExtratoDetalhe(campo, id, nome){
         .concat(['', 'Entrou: ' + money(entrou), 'Saiu: ' + money(saiu), 'Saldo: ' + money(entrou - saiu)])));
   };
   window.scrollTo(0, document.body.scrollHeight);
+}
+
+
+/* ============================================================
+   IMPORTAR EXTRATO (OFX / CSV) E CONFERIR COM O QUE JÁ FOI LANÇADO
+   ------------------------------------------------------------
+   Lê o arquivo do banco ou do cartão, identifica cada lançamento
+   e compara com o que já está no sistema:
+     • JÁ IMPORTADO  — o mesmo arquivo/item já entrou (não duplica)
+     • JÁ LANÇADO    — existe um lançamento igual: pede confirmação
+     • NOVO          — entra se você marcar
+   No cartão, cada compra cai na fatura certa pelo dia de fechamento
+   e é comparada com o que já existe naquela fatura.
+   ============================================================ */
+
+/* ---------- leitura do arquivo ---------- */
+function lerTextoArquivo(file, cb){
+  const r = new FileReader();
+  r.onload = e => {
+    const buf = e.target.result;
+    let txt = '';
+    try { txt = new TextDecoder('utf-8').decode(buf); } catch (x) { txt = ''; }
+    if (!txt || txt.indexOf('\uFFFD') >= 0) {
+      try { txt = new TextDecoder('windows-1252').decode(buf); } catch (x) {}
+    }
+    cb(txt || '');
+  };
+  r.onerror = () => toast('Não consegui ler o arquivo.', 'err');
+  r.readAsArrayBuffer(file);
+}
+
+/* ---------- OFX (banco e cartão) ---------- */
+function ehOFX(txt){ return /<OFX>|<STMTTRN>/i.test(txt || ''); }
+
+function lerOFX(txt){
+  const out = [];
+  const blocos = String(txt).split(/<STMTTRN>/i).slice(1);
+  blocos.forEach(b => {
+    const fim = b.search(/<\/STMTTRN>/i);
+    const corpo = fim >= 0 ? b.slice(0, fim) : b.slice(0, 900);
+    const pega = tag => {
+      const m = corpo.match(new RegExp('<' + tag + '>([^<\\r\\n]*)', 'i'));
+      return m ? m[1].trim() : '';
+    };
+    const bruto = pega('TRNAMT');
+    if (!bruto) return;
+    const valor = num(bruto);
+    const d = pega('DTPOSTED') || pega('DTUSER');
+    const data = d ? (d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6, 8)) : '';
+    const desc = (pega('MEMO') || pega('NAME') || pega('PAYEE') || 'Lançamento').replace(/\s+/g, ' ').trim();
+    out.push({ data: data, descricao: desc, valor: valor, fitid: pega('FITID') });
+  });
+  return out;
+}
+
+/* ---------- CSV / TXT ---------- */
+function quebrarLinha(linha, sep){
+  const out = []; let atual = '', dentro = false;
+  for (let i = 0; i < linha.length; i++) {
+    const c = linha[i];
+    if (c === '"') { dentro = !dentro; continue; }
+    if (c === sep && !dentro) { out.push(atual); atual = ''; continue; }
+    atual += c;
+  }
+  out.push(atual);
+  return out.map(x => x.trim());
+}
+
+function dataDeTexto(s){
+  if (!s) return '';
+  /* 15/12/2026, 2026-12-15, 15-12-2026, 20261215 */
+  let m = String(s).match(/(\d{2})[\/\-.](\d{2})[\/\-.](\d{2,4})/);
+  if (m) {
+    let ano = m[3].length === 2 ? '20' + m[3] : m[3];
+    return ano + '-' + m[2] + '-' + m[1];
+  }
+  m = String(s).match(/(\d{4})[\/\-.](\d{2})[\/\-.](\d{2})/);
+  if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  m = String(s).match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (m) return m[1] + '-' + m[2] + '-' + m[3];
+  return '';
+}
+
+function lerCSV(txt){
+  const linhas = String(txt).split(/\r?\n/).filter(l => l.trim());
+  if (!linhas.length) return [];
+  /* separador mais provável */
+  const amostra = linhas.slice(0, 5).join('\n');
+  const cont = s => (amostra.split(s).length - 1);
+  const sep = cont(';') >= cont(',') && cont(';') >= cont('\t') ? ';' : (cont('\t') > cont(',') ? '\t' : ',');
+
+  const cab = quebrarLinha(linhas[0], sep).map(c => c.toLowerCase());
+  const temCabecalho = cab.some(c => /data|date|hist|descri|memo|valor|amount|lanç/.test(c));
+
+  /* posições das colunas */
+  let iData = 0, iDesc = 1, iValor = -1, iDeb = -1, iCred = -1;
+  if (temCabecalho) {
+    cab.forEach((c, i) => {
+      if (/data|date/.test(c)) iData = i;
+      else if (/hist|descri|memo|lanc|lanç|detalhe/.test(c)) iDesc = i;
+      else if (/d[ée]bito|debito|sa[ií]da/.test(c)) iDeb = i;
+      else if (/cr[eé]dito|credito|entrada/.test(c)) iCred = i;
+      else if (/valor|amount|montante/.test(c)) iValor = i;
+    });
+  }
+  const corpo = temCabecalho ? linhas.slice(1) : linhas;
+  const out = [];
+  corpo.forEach(l => {
+    const c = quebrarLinha(l, sep);
+    if (c.length < 2) return;
+    let data = '', desc = '', valor = 0;
+    for (let i = 0; i < c.length; i++) {
+      if (!data) { const d = dataDeTexto(c[i]); if (d) data = d; }
+    }
+    desc = (c[iDesc] || c[1] || '').trim();
+    if (iValor >= 0) valor = num(c[iValor]);
+    else if (iDeb >= 0 || iCred >= 0) {
+      const deb = iDeb >= 0 ? num(c[iDeb]) : 0;
+      const cred = iCred >= 0 ? num(c[iCred]) : 0;
+      valor = cred ? cred : -Math.abs(deb);
+    } else {
+      /* procura o primeiro campo que parece dinheiro depois da data */
+      for (let i = 1; i < c.length; i++) {
+        if (/^-?R?\$?\s?[\d.]+,\d{2}$/.test(c[i]) || /^-?\d+\.\d{2}$/.test(c[i])) { valor = num(c[i]); break; }
+      }
+    }
+    if (!data || !valor) return;
+    out.push({ data: data, descricao: desc || 'Lançamento', valor: valor, fitid: '' });
+  });
+  return out;
+}
+
+function lerArquivoExtrato(txt){
+  if (ehOFX(txt)) return lerOFX(txt);
+  return lerCSV(txt);
+}
+
+/* ---------- impressão digital e comparação ---------- */
+function fpTransacao(t, alvo){
+  if (t.fitid) return 'ofx|' + alvo + '|' + t.fitid;
+  const limpa = (t.descricao || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 34);
+  return 'ln|' + alvo + '|' + t.data + '|' + Math.abs(t.valor).toFixed(2) + '|' + limpa;
+}
+
+function normalizaTexto(s){
+  return String(s || '').toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/* quantas palavras em comum entre a descrição do extrato e a do lançamento */
+function parecenca(a, b){
+  const A = normalizaTexto(a).split(' ').filter(w => w.length > 2);
+  const B = normalizaTexto(b).split(' ').filter(w => w.length > 2);
+  if (!A.length || !B.length) return 0;
+  let iguais = 0;
+  A.forEach(w => { if (B.indexOf(w) >= 0) iguais++; });
+  return iguais / Math.max(A.length, B.length);
+}
+
+/* procura um lançamento igual (mesmo valor, data próxima e texto parecido) */
+function acharLancamentoIgual(t){
+  const alvoValor = Math.abs(t.valor);
+  const tipo = t.valor < 0 ? 'D' : 'R';
+  const d0 = parseYMD(t.data);
+  let melhor = null, melhorNota = 0;
+  db.lancamentos.forEach(l => {
+    if (Math.abs(Math.abs(l.valor) - alvoValor) > 0.02) return;
+    if ((l.tipo || 'D') !== tipo) return;
+    const dl = parseYMD(l.dataDespesa || l.data);
+    if (!dl || !d0) return;
+    const dias = Math.abs((dl - d0) / 86400000);
+    if (dias > 6) return;
+    const nota = parecenca(t.descricao, l.descricao) + (6 - dias) * 0.05;
+    if (nota > melhorNota) { melhorNota = nota; melhor = l; }
+  });
+  return melhorNota >= 0.25 ? melhor : null;   /* exige alguma semelhança de texto */
+}
+
+/* ---------- tela ---------- */
+function viewImportar(){
+  const imp = ui.imp || {};
+  const contas = db.contas || [];
+  const cartoes = db.cartoes || [];
+  const itens = imp.itens || [];
+  const resumo = imp.resumo || null;
+
+  return `
+  <div class="card">
+    <b>Importar extrato</b>
+    <div class="hint">Aceita o arquivo <b>OFX</b> (o que o banco oferece em "exportar extrato") e também <b>CSV</b>.
+      O sistema lê cada lançamento e compara com o que você já digitou, para não duplicar nada.</div>
+    <div class="grid2">
+      <label>De onde vem
+        <select id="imp_alvo">
+          <option value="">— escolha a conta ou o cartão —</option>
+          ${cartoes.length ? '<optgroup label="Cartões de crédito">' +
+            cartoes.map(c => '<option value="k:' + c.id + '"' + (imp.alvo === 'k:' + c.id ? ' selected' : '') + '>' + esc(c.nome) + '</option>').join('') +
+            '</optgroup>' : ''}
+          ${contas.length ? '<optgroup label="Contas de banco">' +
+            contas.map(c => '<option value="c:' + c.id + '"' + (imp.alvo === 'c:' + c.id ? ' selected' : '') + '>' + esc(c.nome) + '</option>').join('') +
+            '</optgroup>' : ''}
+        </select>
+      </label>
+      <label>Arquivo<input type="file" id="imp_file" accept=".ofx,.csv,.txt,.ret,.xml"></label>
+    </div>
+    <div class="grid2">
+      <label>Centro de custo para os novos
+        <select id="imp_centro">${opt(db.centros, imp.centro || '', c => c.nome, '— escolher depois —')}</select>
+      </label>
+      <label>Forma de pagamento
+        <select id="imp_forma">${opt(db.formas, imp.forma || '', f => f.nome, '— escolher depois —')}</select>
+      </label>
+    </div>
+  </div>
+  ${resumo ? htmlResumoImportacao(itens, resumo) : ''}`;
+}
+
+function htmlResumoImportacao(itens, resumo){
+  const novos = itens.filter(i => i.marcado).length;
+  return `
+  <div class="kpis">
+    <div class="kpi"><span>No arquivo</span><b>${itens.length}</b><i>lançamentos lidos</i></div>
+    <div class="kpi"><span>Já lançados</span><b class="ok">${resumo.iguais}</b><i>iguais aos digitados</i></div>
+    <div class="kpi"><span>Já importados</span><b>${resumo.repetidos}</b><i>do mesmo arquivo</i></div>
+    <div class="kpi"><span>Novos</span><b class="warn">${resumo.novos}</b><i>${novos} marcados</i></div>
+  </div>
+  <div class="card">
+    <div class="row between"><b>Conferência</b>
+      <span class="mini muted">${esc(resumo.arquivo || '')}</span></div>
+    <div class="hint">Os itens iguais aos já digitados vêm <b>desmarcados</b>: se for o mesmo, não importe.
+      Se for outro lançamento parecido, marque para importar assim mesmo.</div>
+    <div class="row">
+      <button class="btn xs" id="imp_marcarNovos">marcar só os novos</button>
+      <button class="btn xs" id="imp_marcarTodos">marcar todos</button>
+      <button class="btn xs" id="imp_limpar">desmarcar</button>
+    </div>
+    <div class="tabela-rolagem">
+      <table class="tbl imp">
+        <thead><tr><th></th><th>Data</th><th>Descrição</th><th class="r">Valor</th><th>Situação</th></tr></thead>
+        <tbody>${itens.map((i, idx) => {
+          const chip = i.status === 'igual'
+            ? '<span class="tag ok">já lançado</span>' + (i.igual ? '<div class="mini muted">' + esc(i.igual.descricao) + '</div>' : '')
+            : i.status === 'repetido'
+              ? '<span class="tag">já importado</span>'
+              : '<span class="tag warn">novo</span>';
+          return '<tr class="' + (i.marcado ? 'marcado' : '') + '">' +
+            '<td><input type="checkbox" data-impitem="' + idx + '"' + (i.marcado ? ' checked' : '') + '></td>' +
+            '<td class="mini">' + fmtD(i.data) + '</td>' +
+            '<td>' + esc(i.descricao) + '</td>' +
+            '<td class="r ' + (i.valor > 0 ? 'ok' : '') + '"><b>' + (i.valor > 0 ? '+' : '−') + ' ' + money(Math.abs(i.valor)) + '</b></td>' +
+            '<td>' + chip + '</td></tr>';
+        }).join('')}</tbody>
+      </table>
+    </div>
+    <div class="row">
+      <button class="btn primary" id="imp_importar">Importar os marcados</button>
+      <button class="btn" id="imp_cancelar">Cancelar</button>
+    </div>
+  </div>`;
+}
+
+/* ---------- ler o arquivo e conferir ---------- */
+function processarArquivoExtrato(file){
+  const alvo = ($('#imp_alvo') && $('#imp_alvo').value) || (ui.imp && ui.imp.alvo) || '';
+  if (!alvo) return toast('Escolha de qual conta ou cartão é o extrato.', 'err');
+  ui.imp = Object.assign({}, ui.imp, {
+    alvo: alvo,
+    centro: $('#imp_centro') ? $('#imp_centro').value : (ui.imp && ui.imp.centro) || '',
+    forma: $('#imp_forma') ? $('#imp_forma').value : (ui.imp && ui.imp.forma) || ''
+  });
+
+  lerTextoArquivo(file, txt => {
+    let trans = [];
+    try { trans = lerArquivoExtrato(txt); } catch (e) { trans = []; }
+    if (!trans.length) {
+      return toast('Não encontrei lançamentos no arquivo. Confira se é OFX ou CSV do banco.', 'err');
+    }
+    const jaImportados = {};
+    (db.importados || []).forEach(x => { jaImportados[x.id] = x; });
+
+    const resumo = { iguais: 0, repetidos: 0, novos: 0, arquivo: file.name };
+    const itens = trans.map(t => {
+      const fp = fpTransacao(t, alvo);
+      const item = {
+        data: t.data, descricao: t.descricao, valor: t.valor,
+        fitid: t.fitid || '', fp: fp, status: 'novo', marcado: true, igual: null
+      };
+      if (jaImportados[fp]) {
+        item.status = 'repetido'; item.marcado = false; resumo.repetidos++;
+        return item;
+      }
+      const igual = acharLancamentoIgual(t);
+      if (igual) {
+        item.status = 'igual'; item.marcado = false; item.igual = igual; resumo.iguais++;
+      } else {
+        resumo.novos++;
+      }
+      return item;
+    });
+
+    ui.imp = {
+      alvo: alvo,
+      centro: $('#imp_centro') ? $('#imp_centro').value : '',
+      forma: $('#imp_forma') ? $('#imp_forma').value : '',
+      itens: itens,
+      resumo: resumo
+    };
+    render();
+    toast(trans.length + ' lançamentos lidos. Confira antes de importar.');
+  });
+}
+
+/* ---------- gravar os marcados ---------- */
+function importarMarcados(){
+  const imp = ui.imp || {};
+  const itens = (imp.itens || []).filter(i => i.marcado);
+  if (!itens.length) return toast('Nenhum item marcado.', 'err');
+
+  const alvo = imp.alvo || '';
+  const ehCartao = alvo.indexOf('k:') === 0;
+  const alvoId = alvo.slice(2);
+  const agora = new Date().toISOString();
+  const formaCredito = (db.formas || []).filter(f => f.credito)[0];
+
+  db.importados = db.importados || [];
+  itens.forEach(i => {
+    const tipo = i.valor < 0 ? 'D' : 'R';
+    const comp = ehCartao ? competenciaCartao(i.data, alvoId) : mkOf(i.data);
+    const l = {
+      id: uid('l'), grupoId: '', tipo: tipo,
+      dataLancamento: agora, dataDespesa: i.data, data: i.data,
+      valor: Math.abs(i.valor), descricao: i.descricao,
+      responsavelId: '', centroId: ehCartao ? '' : '',
+      centroReceitaId: '', subtipoId: '', sub2Id: '',
+      formaId: imp.forma || (ehCartao && formaCredito ? formaCredito.id : ''),
+      cartaoId: ehCartao ? alvoId : '',
+      contaId: ehCartao ? '' : alvoId,
+      competencia: comp, parcela: '',
+      obs: 'Importado do extrato em ' + fmtD(todayISO()),
+      origem: 'extrato', extratoRef: i.fp,
+      criadoEm: agora, updatedAt: agora
+    };
+    if (imp.centro) l.centroId = imp.centro;
+    db.lancamentos.push(l);
+    db.importados.push({ id: i.fp, em: agora, valor: Math.abs(i.valor), descricao: i.descricao, data: i.data });
+  });
+
+  saveLocal(); pushCloud();
+  toast(itens.length + ' lançamento(s) importado(s).');
+  const restou = (imp.itens || []).filter(i => !i.marcado).length;
+  ui.imp = { alvo: imp.alvo, centro: imp.centro, forma: imp.forma };
+  render();
+  if (restou) toast('Ficaram ' + restou + ' itens sem importar.');
+}
+
+/* ---------- comparar a fatura do cartão com o extrato importado ---------- */
+function conferirFaturaCartao(cartaoId){
+  const cartao = byId(db.cartoes, cartaoId);
+  if (!cartao) return '';
+  const hoje = mkOf(todayISO());
+  const f = faturaDoCartao(cartaoId, hoje);
+  const importados = db.lancamentos.filter(l => l.cartaoId === cartaoId && l.origem === 'extrato');
+  const soExtrato = importados.reduce((t, l) => t + l.valor, 0);
+  const soDigitados = db.lancamentos.filter(l => l.cartaoId === cartaoId && l.origem !== 'extrato')
+    .reduce((t, l) => t + l.valor, 0);
+  if (!importados.length && !soDigitados) return '';
+  return `
+  <div class="card">
+    <b>Conferência do cartão ${esc(cartao.nome)}</b>
+    <div class="hint">Fatura de ${mlabFull(hoje)}: <b>${money(f.total)}</b> em ${f.itens.length} itens.</div>
+    <table class="tbl"><tbody>
+      <tr><td>Vindo do extrato importado</td><td class="r">${money(soExtrato)}</td></tr>
+      <tr><td>Digitado à mão</td><td class="r">${money(soDigitados)}</td></tr>
+      <tr class="tot"><td><b>Total na fatura</b></td><td class="r"><b>${money(f.total)}</b></td></tr>
+    </tbody></table>
+    <div class="hint mini">Cada compra do extrato entra na fatura pelo dia de fechamento do cartão.
+      Reimportar o mesmo arquivo não duplica: os itens são reconhecidos.</div>
+  </div>`;
 }
 
 
@@ -3516,6 +3898,7 @@ const TABS = [
   ['historico',  'Histórico',  '▤'],
   ['faturas',    'Faturas',    '▭'],
   ['relatorios', 'Relatórios', '▥'],
+  ['importar',   'Importar',   '⇪'],
   ['emprestimo', 'Empréstimo', '₪'],
   ['cadastros',  'Cadastros',  '⚙']
 ];
@@ -3542,6 +3925,7 @@ function render(){
   else if (ui.tab === 'relatorios') v.innerHTML = viewRelatorios() +
     (ui.rep.consulta ? viewConsultas() : '') + (ui.rep.extratos ? viewExtratos() : '');
   else if (ui.tab === 'emprestimo') v.innerHTML = viewEmprestimoMenu();
+  else if (ui.tab === 'importar') v.innerHTML = viewImportar();
   else v.innerHTML = viewCadastros();
   afterRender();
 }
@@ -3666,6 +4050,7 @@ function salvarFormAtual(){
     descricao: g('f_desc'),
     responsavelId: g('f_resp'),
     centroReceitaId: g('f_creceita'),
+    contaId: g('f_conta'),
     centroId: g('f_centro'),
     formaId: g('f_forma'),
     tipoId: g('f_tipo'),
@@ -3745,7 +4130,7 @@ function onClickHandler(ev){
       valor: String(l.valor).replace('.', ','),
       descricao: l.descricao,
       responsavelId: l.responsavelId || '', centroReceitaId: l.centroReceitaId || '',
-      centroId: l.centroId, formaId: l.formaId,
+      contaId: l.contaId || '', centroId: l.centroId, formaId: l.formaId,
       subtipoId: l.subtipoId, sub2Id: l.sub2Id || '',
       cartaoId: l.cartaoId, obs: l.obs
     };
@@ -3780,6 +4165,12 @@ function onClickHandler(ev){
   if (b.dataset.haba) { ui.hist.aba = b.dataset.haba; render(); return; }
   if (b.dataset.empaba) { ui.empAba = b.dataset.empaba; render(); return; }
   if (b.dataset.ext) { ui.ext = b.dataset.ext; render(); return; }
+  if (b.dataset.impitem !== undefined && b.dataset.impitem !== '') {
+    const i = Number(b.dataset.impitem);
+    ui.imp.itens[i].marcado = b.checked;
+    b.closest('tr').classList.toggle('marcado', b.checked);
+    return;
+  }
   if (b.dataset.extconta) { abrirExtratoDetalhe('contaId', b.dataset.extconta, (byId(db.contas, b.dataset.extconta) || {}).nome); return; }
   if (b.dataset.extapp) { abrirExtratoDetalhe('aplicacaoId', b.dataset.extapp, (byId(db.aplicacoes, b.dataset.extapp) || {}).nome); return; }
   if (b.dataset.extcartao) { abrirDetalheFatura(b.dataset.extcartao, mesExtrato()); return; }
@@ -3814,6 +4205,15 @@ function onClickHandler(ev){
   if (id === 'addResp' || id === 'salvarResp') { salvarResponsavel(); return; }
   if (id === 'addCliente' || id === 'salvarCliente') { salvarCliente(); return; }
   if (id === 'addReceita' || id === 'salvarReceita') { salvarReceita(); return; }
+  if (id === 'btnIrImportar') { go('importar'); return; }
+  if (id === 'imp_marcarNovos') {
+    (ui.imp.itens || []).forEach(i => { i.marcado = i.status === 'novo'; });
+    render(); return;
+  }
+  if (id === 'imp_marcarTodos') { (ui.imp.itens || []).forEach(i => { i.marcado = true; }); render(); return; }
+  if (id === 'imp_limpar') { (ui.imp.itens || []).forEach(i => { i.marcado = false; }); render(); return; }
+  if (id === 'imp_cancelar') { ui.imp = {}; render(); return; }
+  if (id === 'imp_importar') { importarMarcados(); return; }
   if (id === 'addConta' || id === 'salvarConta') { salvarConta(); return; }
   if (id === 'cancelarConta') { ui.cadEdit = null; render(); return; }
   if (id === 'addAplicacao' || id === 'salvarAplicacao') { salvarAplicacao(); return; }
@@ -3973,6 +4373,20 @@ function onInputHandler(ev){
   if (!t || !t.id) return;
   if (['f_data','f_valor','f_desc','f_resp','f_centro','f_subtipo','f_cartao','f_obs','f_parcvalor','f_total'].indexOf(t.id) >= 0) {
     salvarFormAtual();
+  }
+  if (t.id === 'imp_file' && t.files && t.files[0]) {
+    const arq = t.files[0];
+    t.value = '';                       /* permite escolher o mesmo arquivo outra vez */
+    processarArquivoExtrato(arq);
+    return;
+  }
+  if (t.id === 'imp_alvo' || t.id === 'imp_centro' || t.id === 'imp_forma') {
+    ui.imp = Object.assign({}, ui.imp, {
+      alvo: $('#imp_alvo') ? $('#imp_alvo').value : '',
+      centro: $('#imp_centro') ? $('#imp_centro').value : '',
+      forma: $('#imp_forma') ? $('#imp_forma').value : ''
+    });
+    return;
   }
   if (t.id === 'ext_mes') { ui.ext = ui.ext || 'cartoes'; ui.extMes = t.value; render(); return; }
   if (t.id === 'cl_busca') { ui.cli = Object.assign({}, ui.cli, { busca: t.value }); render(); return; }
