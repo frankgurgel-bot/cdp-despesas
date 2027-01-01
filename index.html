@@ -304,7 +304,7 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 <div class="versao-barra" id="versaoBarra">CDP v—</div>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '3.0.0';
+const APP_VERSION = '3.0.1';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -5088,13 +5088,20 @@ async function montarPayload(o){
   const k = await chaveDaBase();
   const env = await cifrarCom(k, segredoDe(o));
   const fonte = o || db || {};
+  const usuariosFonte = (fonte.users || []);
+  /* GUARDA: nunca zerar o índice por causa de uma base momentaneamente sem
+     pessoas em memória. Se não há pessoas para indexar, mantém o índice anterior —
+     zerá-lo trancava todo mundo para fora (o login não achava mais o e-mail). */
+  const indice = usuariosFonte.length ? await montarIndice(usuariosFonte)
+    : ((PAYLOAD && PAYLOAD.indice) || []);
   return {
     v: 4,
     /* índice opaco: permite entrar digitando e-mail ou nome, sem expor nada */
-    indice: await montarIndice(fonte.users),
+    indice: indice,
     /* só nomes de quem ainda não tem e-mail (base antiga precisa disso) */
-    users: metaUsuarios((fonte.users || []).filter(u => !u.email)),
-    chaves: fonte.chaves || [],
+    users: usuariosFonte.length ? metaUsuarios(usuariosFonte.filter(u => !u.email))
+      : ((PAYLOAD && PAYLOAD.users) || []),
+    chaves: fonte.chaves || (PAYLOAD && PAYLOAD.chaves) || [],
     iv: env.iv,
     ct: env.ct
   };
@@ -5246,12 +5253,59 @@ async function entrarComEmail(entrada, senha){
     return { ok: false, erro: 'Muitas tentativas. Espere ' +
       (espera >= 60 ? Math.ceil(espera / 60) + ' minuto(s)' : espera + ' segundo(s)') + ' e tente de novo.' };
   }
-  const u = await acharPorEmail(entrada);
+  let u = await acharPorEmail(entrada);
+  /* PLANO B — índice vazio (o defeito que zerava o índice após a recuperação de
+     senha) não pode trancar ninguém do lado de fora: tenta a senha em cada
+     embrulho e quem abrir é o dono. Só roda quando o índice está VAZIO — se ele
+     tem entradas e a digitada não está lá, a resposta continua sendo erro. */
+  if (!u && !indiceTemEntradas()) {
+    const id = await donoPorSenha(senha);
+    if (id) u = { id: id, nome: '', email: '', papel: 'membro' };
+  }
   /* mensagem única: não revela se o e-mail/nome existe na base */
   if (!u) { registrarErro(entrada); return { ok: false, erro: 'e-mail/nome ou senha incorretos' }; }
   const r = await entrarCom(u.id, senha);
   if (r.ok) limparTentativas(entrada); else registrarErro(entrada);
   return r;
+}
+
+/* o índice opaco tem alguma entrada? (vazio = danificado, precisa do plano B) */
+function indiceTemEntradas(){
+  try { return !!((PAYLOAD && PAYLOAD.indice) || []).length; } catch (e) { return false; }
+}
+
+/* confere a senha contra todos os embrulhos de usuário e devolve o id de quem abriu.
+   Roda só quando o índice não resolveu, para não pagar o custo em todo login. */
+async function donoPorSenha(senha){
+  if (!senha) return null;
+  const chaves = (PAYLOAD && PAYLOAD.chaves) || (legadoLocal() && legadoLocal().chaves) || [];
+  for (const c of chaves) {
+    if (!c || c.userId === 'recuperacao') continue;
+    try { if (await abrirEmbrulho(senha, c)) return c.userId; } catch (e) {}
+  }
+  return null;
+}
+
+/* a base aberta nesta sessão já tem nome/e-mail legíveis? então não precisa do plano B */
+async function baseAbertaNaMemoria(){
+  try { return !!(db && (db.users || []).some(u => u.email || u.nome)); } catch (e) { return false; }
+}
+
+/* ---------- reparo do índice de login ----------
+   Depois da recuperação de senha o corpo devolvido pelo servidor trazia `indice: []`
+   e, ao gravar o cofre local, o índice — que é o que permite entrar digitando o
+   e-mail — era zerado. A base tinha as pessoas, mas ninguém mais era encontrado
+   pelo e-mail: parecia senha errada. Aqui o índice é remontado a partir da base
+   aberta e regravado no aparelho e na nuvem. */
+async function garantirIndice(){
+  try {
+    if (!DEK_RAW || !db || !(db.users || []).length) return false;
+    const atual = (PAYLOAD && PAYLOAD.indice) || [];
+    if (atual.length >= (db.users || []).filter(u => u.email || u.nome).length) return false;
+    await saveLocal();
+    if (typeof syncReady === 'function' && syncReady()) { try { await pushCloud(true); } catch (e) {} }
+    return true;
+  } catch (e) { return false; }
 }
 
 async function entrarCom(userId, senha){
