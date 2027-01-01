@@ -239,6 +239,28 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 .linha-sub.em-edicao{background:rgba(90,190,140,.08);border-radius:8px}
 .nome-sub{font-size:13.5px}
 .nome-sub .mini{font-weight:400}
+
+/* ---------- histórico: total por centro expansível ---------- */
+.tot-centro{border-bottom:1px solid var(--line)}
+.tot-linha{display:grid;grid-template-columns:16px 1fr 70px auto;gap:8px;align-items:center;
+  padding:11px 2px;cursor:pointer;font-size:13.5px}
+.tot-linha:active{background:var(--bg2)}
+.tot-linha .seta{color:var(--muted);font-size:11px;text-align:center}
+.tot-linha.aberto .tot-nome{color:var(--accent)}
+.tot-linha.total{cursor:default;border-top:2px solid var(--line);font-size:14.5px}
+.tot-linha b{font-variant-numeric:tabular-nums;white-space:nowrap}
+.tot-nome{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tot-barra{background:var(--bg2);border-radius:999px;height:7px;overflow:hidden}
+.tot-barra i{display:block;height:100%;border-radius:999px;
+  background:linear-gradient(90deg,var(--accent),var(--accent2))}
+.tot-det{padding:0 0 10px 24px}
+.tot-sub{display:flex;justify-content:space-between;gap:10px;padding:6px 0;font-size:13px;
+  border-top:1px dashed var(--line)}
+.tot-filho{display:flex;justify-content:space-between;gap:10px;padding:4px 0 4px 14px;
+  font-size:12.5px;color:var(--muted)}
+.tot-soma{display:flex;justify-content:space-between;gap:10px;padding:8px 0 0;margin-top:4px;
+  border-top:1px solid var(--line);font-size:12.5px;color:var(--accent2);font-weight:700}
+.tot-sub b,.tot-filho b{font-variant-numeric:tabular-nums;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -255,7 +277,7 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 <div class="versao-barra" id="versaoBarra">CDP v—</div>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '2.2.0';
+const APP_VERSION = '2.2.1';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -1880,8 +1902,10 @@ function filtrosPadrao(){
   const r = presetRange('mes');
   return {
     ini: r.ini, fim: r.fim,
-    resp: [],            /* responsáveis marcados; vazio = todos */
-    centro: '', tipo: '', subtipo: '', forma: '', cartao: '', q: ''
+    resp: [],                 /* vazio = todos */
+    cartao: '', fatura: '',   /* filtro de cartão e da fatura dele */
+    q: '',
+    centro: '', subtipo: '', forma: ''   /* usados por relatórios/consultas */
   };
 }
 
@@ -1889,67 +1913,56 @@ function viewHistorico(){
   const f = ui.hist.cur || filtrosPadrao();
   ui.hist.cur = f;
   const h = ui.hist;
-  if (!h.aba) h.aba = 'lista';
 
-  /* marcações de mês/ano: escolhe qual mês aplicar */
+  /* meses para a fatura: do mais antigo ao mais novo */
   const hoje = mkOf(todayISO());
+  const mks = [];
+  for (let i = -24; i <= 12; i++) mks.push(addMonths(hoje, i));
+  const mesAnoAtual = h.mesAno || hoje;
+  const mesSel = h.mesSel || hoje.slice(5, 7);
   const anos = [];
   const anoAtual = Number(hoje.slice(0, 4));
-  for (let a = anoAtual; a >= anoAtual - 4; a--) anos.push(String(a));
-  if (h.messel && anos.indexOf(String(h.messel).slice(0, 4)) < 0) anos.push(String(h.messel).slice(0, 4));
-  const mesAno = h.mesAno || hoje;
-  const mesSel = h.mesSel || hoje.slice(5, 7);
+  for (let a = anoAtual; a >= anoAtual - 5; a--) anos.push(String(a));
 
-  const resps = db.responsaveis || [];
-  const marcados = f.resp || [];
+  const faturaDe = (f.cartao && f.fatura) ? f.fatura : '';
+  const cartaoEscolhido = f.cartao || '';
 
   return `
   <div class="card">
-    <b>Filtrar por período</b>
-    <div class="seg small wrap" id="segPreset">
-      <button data-p="mes">Este mês</button><button data-p="mespassado">Mês passado</button>
-      <button data-p="90">90 dias</button><button data-p="ano">Este ano</button>
-      <button data-p="anoanterior">Ano passado</button>
-    </div>
+    <label>Buscar
+      <input type="text" id="fl_q" placeholder="descrição, valor, responsável, centro..." value="${esc(f.q)}">
+    </label>
     <div class="grid2">
-      <label>Mês/Ano
-        <select id="fl_mesano">${selectOpts(anos.map(a => [a, a]), mesAno.slice(0, 4))}</select>
+      <label>Cartão<select id="fl_cartao">${opt(db.cartoes, cartaoEscolhido, c => c.nome, 'Todos os cartões')}</select></label>
+      <label>Fatura do cartão
+        <select id="fl_fatura"${cartaoEscolhido ? '' : ' disabled'}>
+          <option value="">Todas as faturas</option>
+          ${cartaoEscolhido ? mks.map(m => '<option value="' + m + '"' + (faturaDe === m ? ' selected' : '') + '>' +
+            mlabFull(m) + (faturaPaga(cartaoEscolhido, m) ? ' · paga' : '') + '</option>').join('') : ''}
+        </select>
       </label>
-      <label>Mês<select id="fl_mes">${selectOpts(MESES.map((m, i) => [pad2(i + 1), m]), mesSel)}</select></label>
     </div>
     <div class="row">
-      <button class="btn xs primary" id="btnMesAno">Ver o mês escolhido</button>
-      <span class="mini muted">ou informe o período:</span>
+      <span class="mini muted">Período:</span>
+      <button class="btn xs" data-p="mes">Este mês</button>
+      <button class="btn xs" data-p="mespassado">Mês passado</button>
+      <button class="btn xs" data-p="ano">Este ano</button>
     </div>
     <div class="grid2">
       <label>De<input type="date" id="fl_ini" value="${esc(f.ini)}"></label>
       <label>Até<input type="date" id="fl_fim" value="${esc(f.fim)}"></label>
     </div>
-
-    <b>Responsável (quem fez a despesa)</b>
-    <div class="hint mini">Marque um, vários ou nenhum (nenhum = todos).</div>
-    <div class="chips" id="chipResp">
-      ${resps.length ? resps.map(r =>
-        '<button class="chip' + (marcados.indexOf(r.id) >= 0 ? ' on' : '') + '" data-resp="' + r.id + '">' + esc(r.nome) + '</button>'
-      ).join('') : '<span class="muted mini">Cadastre em Cadastros → Responsáveis.</span>'}
-      ${resps.length ? '<button class="chip limpar" data-resp="">todos</button>' : ''}
-    </div>
-
-    <div class="grid2">
-      <label>Centro de custo<select id="fl_centro">${opt(db.centros, f.centro, c => c.nome, 'Todos')}</select></label>
-      <label>Subtipo<select id="fl_subtipo">${opt(db.subtipos, f.subtipo, s => caminhoSubtipo(s.id), 'Todos')}</select></label>
-    </div>
-    <div class="grid2">
-      <label>Forma de pagamento<select id="fl_forma">${opt(db.formas, f.forma, x => x.nome, 'Todas')}</select></label>
-      <label>Cartão<select id="fl_cartao">${opt(db.cartoes, f.cartao, c => c.nome, 'Todos')}</select></label>
-    </div>
-    <label>Buscar<input type="text" id="fl_q" placeholder="descrição ou observação" value="${esc(f.q)}"></label>
     <div class="row">
-      <button class="btn primary" id="btnFiltrar">Aplicar filtros</button>
+      <button class="btn primary" id="btnFiltrar">Aplicar</button>
       <button class="btn" id="btnFiltrarLimpo">Limpar</button>
     </div>
+    <div class="hint mini" id="flResumo"></div>
   </div>
   <div id="histResult"></div>`;
+}
+
+function faturaPaga(cartaoId, mes){
+  return !!(db.faturasPago || {})[cartaoId + '|' + mes];
 }
 
 function lerFiltrosHist(){
@@ -1957,8 +1970,8 @@ function lerFiltrosHist(){
   return {
     ini: $('#fl_ini').value, fim: $('#fl_fim').value,
     resp: f.resp || [],
-    centro: $('#fl_centro').value, subtipo: $('#fl_subtipo').value,
-    forma: $('#fl_forma').value, cartao: $('#fl_cartao').value,
+    cartao: $('#fl_cartao') ? $('#fl_cartao').value : '',
+    fatura: $('#fl_fatura') ? $('#fl_fatura').value : '',
     q: ($('#fl_q').value || '').trim()
   };
 }
@@ -1981,6 +1994,8 @@ function filtrar(f){
     if (f.subtipo && l.subtipoId !== f.subtipo && l.sub2Id !== f.subtipo) return false;
     if (f.forma && l.formaId !== f.forma) return false;
     if (f.cartao && l.cartaoId !== f.cartao) return false;
+    /* fatura = mês de competência da compra no cartão */
+    if (f.fatura && mkOf(l.competencia || l.dataDespesa) !== f.fatura) return false;
     if (f.tipoReg && l.tipo !== f.tipoReg) return false;
     if (q) {
       const blob = (l.descricao + ' ' + (l.obs || '')).toLowerCase();
@@ -1996,56 +2011,109 @@ function drawHistorico(){
   const f = ui.hist.cur || filtrosPadrao();
   const lista = filtrar(Object.assign({}, f, { tipoReg: 'D' }));
   const total = lista.reduce((t, l) => t + l.valor, 0);
-  const aba = ui.hist.aba || 'lista';
   const el = $('#histResult');
   if (!el) return;
 
-  /* totais por responsável, por centro e por tipo */
-  const porResp = agrupar(lista, l => l.responsavelId ? respName(l.responsavelId) : 'Sem responsável');
-  const porCentro = agrupar(lista, l => centroName(l.centroId));
-  const porTipo = agrupar(lista, l => l.subtipoId ? caminhoSubtipo(l.subtipoId) : '—');
+  const resp = $('#flResumo');
+  if (resp) {
+    const partes = [fmtD(f.ini) + ' a ' + fmtD(f.fim)];
+    if (f.cartao) partes.push(cartaoName(f.cartao));
+    if (f.fatura) partes.push('fatura ' + mlabFull(f.fatura));
+    if (f.q) partes.push('"' + f.q + '"');
+    resp.textContent = partes.join(' · ');
+  }
 
   el.innerHTML = `
   <div class="kpis">
-    <div class="kpi"><span>Total no filtro</span><b>${money(total)}</b><i>${lista.length} lançamentos</i></div>
+    <div class="kpi"><span>Total</span><b>${money(total)}</b><i>${lista.length} lançamento(s)</i></div>
     <div class="kpi"><span>Período</span><b class="mini2">${fmtD(f.ini)}<br>a ${fmtD(f.fim)}</b>
-      <i>${(f.resp && f.resp.length) ? f.resp.map(respName).join(', ') : 'todos os responsáveis'}</i></div>
+      <i>${f.cartao ? cartaoName(f.cartao) + (f.fatura ? ' · ' + mlab(f.fatura) : '') : 'todos os cartões'}</i></div>
   </div>
 
   <div class="card">
-    <div class="seg small wrap" id="segHist">
-      <button data-haba="lista" class="${aba === 'lista' ? 'on' : ''}">Lançamentos</button>
-      <button data-haba="resp" class="${aba === 'resp' ? 'on' : ''}">Por responsável</button>
-      <button data-haba="centro" class="${aba === 'centro' ? 'on' : ''}">Por centro</button>
-      <button data-haba="tipo" class="${aba === 'tipo' ? 'on' : ''}">Por subtipo</button>
-    </div>
+    <div class="row between"><b>Lançamentos</b>
+      <button class="btn xs" id="histZap">WhatsApp</button></div>
+    ${tabelaLanc(lista, false, true)}
+  </div>
+
+  <div class="card">
     <div class="row between">
-      <span class="mini muted">${aba === 'lista' ? 'todos os lançamentos do filtro' : 'totais do filtro'}</span>
-      <button class="btn xs" id="histZap">WhatsApp</button>
+      <b>Total por centro de custo</b>
+      <span class="mini muted">toque no centro para ver os subtipos</span>
     </div>
-    <div id="histCorpo">${corpoHistorico(aba, lista, total, porResp, porCentro, porTipo)}</div>
+    <div id="totCentros">${totalPorCentro(lista, total)}</div>
   </div>`;
 
-  setActivePreset(f.ini, f.fim);
-}
-
-function corpoHistorico(aba, lista, total, porResp, porCentro, porTipo){
-  if (aba === 'resp') return tabelaTotais('Responsável', porResp, total);
-  if (aba === 'centro') return tabelaTotais('Centro de custo', porCentro, total);
-  if (aba === 'tipo') return tabelaTotais('Subtipo', porTipo, total);
-  return tabelaLanc(lista, false, true);
-}
-
-function agrupar(lista, chave){
-  const m = {};
-  lista.forEach(l => {
-    const k = chave(l) || '—';
-    if (!m[k]) m[k] = { valor: 0, qtd: 0 };
-    m[k].valor += l.valor;
-    m[k].qtd++;
+  /* abre e fecha os subtipos de cada centro */
+  $$('#totCentros [data-centro]').forEach(linha => {
+    linha.onclick = () => {
+      const id = linha.dataset.centro;
+      const det = document.getElementById('det_' + id);
+      if (!det) return;
+      const aberto = det.style.display !== 'none';
+      det.style.display = aberto ? 'none' : '';
+      linha.classList.toggle('aberto', !aberto);
+      const seta = linha.querySelector('.seta');
+      if (seta) seta.textContent = aberto ? '▸' : '▾';
+    };
   });
-  return Object.keys(m).map(k => ({ nome: k, valor: m[k].valor, qtd: m[k].qtd }))
-    .sort((a, b) => b.valor - a.valor);
+}
+
+/* totalização: cada centro com seus subtipos e sub-subtipos */
+function totalPorCentro(lista, total){
+  if (!lista.length) return '<div class="empty">Nenhum lançamento.</div>';
+  const porCentro = {};
+  lista.forEach(l => {
+    const cid = l.centroId || 'sem';
+    if (!porCentro[cid]) porCentro[cid] = { total: 0, qtd: 0, subs: {} };
+    porCentro[cid].total += l.valor;
+    porCentro[cid].qtd++;
+    /* agrupa pelo subtipo de cima e detalha o sub-subtipo */
+    const subId = l.subtipoId || '';
+    const nome = subId ? caminhoSubtipo(subId) : 'Sem subtipo';
+    const s = porCentro[cid].subs;
+    if (!s[nome]) s[nome] = { total: 0, qtd: 0, filhos: {} };
+    s[nome].total += l.valor;
+    s[nome].qtd++;
+    if (l.sub2Id) {
+      const fnome = caminhoSubtipo(l.sub2Id).split(' › ').pop();
+      if (!s[nome].filhos[fnome]) s[nome].filhos[fnome] = { total: 0, qtd: 0 };
+      s[nome].filhos[fnome].total += l.valor;
+      s[nome].filhos[fnome].qtd++;
+    }
+  });
+
+  const chaves = Object.keys(porCentro).sort((a, b) => porCentro[b].total - porCentro[a].total);
+  const maior = Math.max.apply(null, chaves.map(k => porCentro[k].total).concat([1]));
+
+  let h = '';
+  chaves.forEach(cid => {
+    const d = porCentro[cid];
+    const nome = cid === 'sem' ? 'Sem centro' : centroName(cid);
+    h += '<div class="tot-centro">' +
+      '<div class="tot-linha" data-centro="' + esc(cid) + '">' +
+        '<span class="seta">▸</span>' +
+        '<span class="tot-nome">' + esc(nome) + '</span>' +
+        '<span class="tot-barra"><i style="width:' + Math.round(d.total / maior * 100) + '%"></i></span>' +
+        '<b>' + money(d.total) + '</b>' +
+      '</div>' +
+      '<div class="tot-det" id="det_' + esc(cid) + '" style="display:none">' +
+        Object.keys(d.subs).sort((a, b) => d.subs[b].total - d.subs[a].total).map(sn => {
+          const s = d.subs[sn];
+          const filhos = Object.keys(s.filhos);
+          return '<div class="tot-sub">' +
+            '<span>' + esc(sn) + '</span>' +
+            '<b>' + money(s.total) + '</b></div>' +
+            filhos.sort((a, b) => s.filhos[b].total - s.filhos[a].total).map(fn =>
+              '<div class="tot-filho"><span>└ ' + esc(fn) + '</span><b>' + money(s.filhos[fn].total) + '</b></div>').join('');
+        }).join('') +
+        '<div class="tot-soma"><span>Subtotal ' + esc(nome) + '</span><b>' + money(d.total) +
+          ' · ' + pctStr(total ? d.total / total * 100 : 0) + '</b></div>' +
+      '</div></div>';
+  });
+  h += '<div class="tot-linha total"><span class="seta"></span><span class="tot-nome"><b>Total</b></span>' +
+    '<span class="tot-barra"></span><b>' + money(total) + '</b></div>';
+  return h;
 }
 
 function tabelaTotais(cabecalho, grupos, total){
@@ -2869,7 +2937,7 @@ function onClickHandler(ev){
   if (b.dataset.haba) { ui.hist.aba = b.dataset.haba; render(); return; }
   if (b.dataset.p) {
     const r = presetRange(b.dataset.p);
-    if (ui.tab === 'historico') { ui.hist.cur = Object.assign({}, ui.hist.cur, r); render(); }
+    if (ui.tab === 'historico') { ui.hist.cur = Object.assign({}, ui.hist.cur || {}, r); render(); }
     return;
   }
   if (b.dataset.tipo) {
@@ -2945,8 +3013,8 @@ function onClickHandler(ev){
   }
   if (id === 'btnFiltrar') {
     const f = lerFiltrosHist();
-    f.resp = (ui.hist.cur || filtrosPadrao()).resp || [];
-    ui.hist.cur = f; render(); return;
+    ui.hist.cur = Object.assign({}, ui.hist.cur || filtrosPadrao(), f);
+    render(); return;
   }
   if (id === 'btnFiltrarLimpo') { ui.hist.cur = filtrosPadrao(); render(); return; }
   if (id === 'btnRpAplicar') {
@@ -3025,6 +3093,21 @@ function onInputHandler(ev){
   if (!t || !t.id) return;
   if (['f_data','f_valor','f_desc','f_resp','f_centro','f_subtipo','f_cartao','f_obs','f_parcvalor','f_total'].indexOf(t.id) >= 0) {
     salvarFormAtual();
+  }
+  if (t.id === 'fl_cartao') {
+    const f = ui.hist.cur || filtrosPadrao();
+    f.cartao = t.value;
+    f.fatura = '';
+    ui.hist.cur = f;
+    render();
+    return;
+  }
+  if (t.id === 'fl_fatura') {
+    const f = ui.hist.cur || filtrosPadrao();
+    f.fatura = t.value;
+    ui.hist.cur = f;
+    render();
+    return;
   }
   if (t.id === 's_centro') {
     ui.subCentro = t.value;
