@@ -341,7 +341,7 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 <div class="versao-barra" id="versaoBarra">CDP v—</div>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '3.1.0';
+const APP_VERSION = '3.1.1';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -2235,7 +2235,7 @@ function viewLancar(){
             <input type="checkbox" id="f_semfim"${F.semFim === false ? '' : ' checked'}>
             <span>Sem data para terminar (vai até eu cancelar)</span>
           </label>
-          <div id="boxFimRec" class="grid2">
+          <div id="boxFimRec" class="grid2" style="${(F.semFim === false && F.mesesRec) ? '' : 'display:none'}">
             <label>Repetir por quantos meses
               <input type="text" inputmode="numeric" id="f_meses_rec" value="${esc(F.mesesRec || '')}" placeholder="ex.: 12">
             </label>
