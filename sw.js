@@ -2,7 +2,7 @@
    REGRA: o HTML é sempre buscado na rede primeiro. Antes ele vinha do cache,
    e o aparelho ficava preso numa versão antiga do app para sempre — mesmo com
    uma versão nova publicada. Ícones e manifest podem vir do cache. */
-const CACHE = 'cdp-v12';
+const CACHE = 'cdp-v13';
 const ASSETS = ['./manifest.webmanifest', './icon.svg', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {

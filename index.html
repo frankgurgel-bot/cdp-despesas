@@ -460,7 +460,7 @@ tr.falta-classif td{background:rgba(245,199,107,.055)}
 
 'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '3.3.0';
+const APP_VERSION = '3.3.1';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -538,11 +538,16 @@ const COLS = ['users', 'responsaveis', 'centros', 'centrosReceita', 'tipos', 'su
               'formas', 'cartoes', 'contas', 'aplicacoes', 'lancamentos', 'clientes', 'emprestimos',
               'recorrencias', 'tiposDespesa'];
 
+/* Endereço e chave pública do projeto. A CHAVE "publishable" é pública por
+   desenho (só serve com o token). O TOKEN DA FAMÍLIA NÃO FICA AQUI: ele é a
+   credencial que abre a sincronização e, escrito no código, ficaria à vista de
+   qualquer pessoa que abrisse o site. Ele é digitado uma vez em cada aparelho
+   e guardado só nele. */
 const SB_PADRAO = {
   provider: 'supabase',
   sbUrl: 'https://fleedsgxsnrfrbmubcof.supabase.co',
   sbKey: 'sb_publishable_0-Pr2lJ8eqH7kosM19cmtw_sAAk14Qr',
-  token: 'cdp-6CNK-CX5J'
+  token: ''
 };
 
 /* ============================================================
@@ -5078,6 +5083,14 @@ function viewAjustes(){
     <div class="hint">${p === 'supabase' ? 'Conectado: o que você lança aparece nos outros aparelhos.' : 'Este aparelho guarda a base local.'}</div>
     <div class="row"><button class="btn" id="btnSyncAgora">Sincronizar agora</button></div>
     <div class="hint mini" id="syncInfo"></div>
+    <div style="margin-top:10px">
+      <label>Token da família <span class="hint">(só neste aparelho)</span>
+        <input type="text" id="cfg_token" placeholder="${cfg.token ? '•••••••• (guardado)' : 'cole o token aqui'}" autocapitalize="none" autocomplete="off">
+      </label>
+      <div class="row"><button class="btn xs" id="btnSalvarToken">Salvar token</button></div>
+      <div class="hint mini">O token não fica escrito no site: ele é guardado apenas neste aparelho.
+        Quem tem o token baixa a base, mas não consegue abrir sem a senha de alguém da família.</div>
+    </div>
   </div>
   <div class="card">
     <b>Instalar o app</b>
@@ -5829,6 +5842,16 @@ function onClickHandler(ev){
       linhas.push('Itens: ' + lista.length);
     }
     abrirEnvioZap(titulo, textoZap(titulo, linhas.concat(['', 'Total: ' + money(total)]), rodape));
+    return;
+  }
+  if (id === 'btnSalvarToken') {
+    const el = document.getElementById('cfg_token');
+    const t = el ? String(el.value).trim() : '';
+    if (!t) return toast('Digite o token.', 'err');
+    cfg.token = t;
+    saveCfg();
+    toast('Token salvo neste aparelho.');
+    render();
     return;
   }
   if (id === 'btnSyncAgora') { pushCloud(false); return; }
