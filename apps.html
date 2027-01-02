@@ -497,7 +497,7 @@ tr.falta-classif td{background:rgba(245,199,107,.055)}
 
 'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '3.4.2';
+const APP_VERSION = '3.4.3';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -2907,6 +2907,17 @@ function viewHistorico(){
     ['mespassado', 'Mês passado'],
     ['ano', 'Este ano']
   ];
+  /* qual botão está ativo: compara com o período aplicado agora */
+  const periodoAtual = (f.ini || '') + '|' + (f.fim || '');
+  const presetAtivo = (() => {
+    if (!f.ini && !f.fim) return 'tudo';
+    for (const p of presets) {
+      if (p[0] === 'tudo') continue;
+      const r = presetRange(p[0]);
+      if (r.ini === f.ini && r.fim === f.fim) return p[0];
+    }
+    return '';
+  })();
 
   return `
   <div class="card hist-filtro">
@@ -2915,7 +2926,8 @@ function viewHistorico(){
         value="${esc(f.q)}" autocapitalize="none">
     </div>
     <div class="chips-filtro" id="segPreset">
-      ${presets.map(p => '<button class="chip-f" data-p="' + p[0] + '">' + p[1] + '</button>').join('')}
+      ${presets.map(p => '<button class="chip-f' + (presetAtivo === p[0] ? ' on' : '') +
+        '" data-p="' + p[0] + '">' + p[1] + '</button>').join('')}
     </div>
     <div class="grid2">
       <label class="mini-lbl">Cartão
@@ -3163,12 +3175,21 @@ function tabelaHistorico(lista){
     if (ehCred && l.cartaoId) det.push(cartaoName(l.cartaoId));
     if (ehCred && l.competencia) det.push('fatura ' + mlab(l.competencia));
     const dtLanc = String(l.dataLancamento || l.criadoEm || '').slice(0, 10);
+    /* sem repetir o mesmo nome duas vezes (ex.: centro "Clara" e responsável "Clara") */
+    const vistos = {};
+    const detalhe = det.filter(x => {
+      if (!x) return false;
+      const k = String(x).toLowerCase();
+      if (vistos[k]) return false;
+      vistos[k] = true;
+      return true;
+    }).join(' · ');
 
     h += '<tr class="' + (receita ? 'receita' : '') + '">' +
       '<td class="dia"><b>' + (dtLanc ? fmtDM(dtLanc) : '—') + '</b>' +
         '<div class="mini muted">compra ' + fmtDM(l.dataDespesa) + '</div></td>' +
       '<td><b>' + esc(l.descricao) + '</b>' +
-        '<div class="mini muted">' + esc(det.filter(Boolean).join(' · ')) + '</div></td>' +
+        '<div class="mini muted">' + esc(detalhe) + '</div></td>' +
       '<td class="r"><b class="' + (receita ? 'ok' : '') + '">' + (receita ? '+' : '') +
         money(l.valor) + '</b>' +
         '<div class="mini muted">' + esc(forma ? forma.nome : '—') + '</div></td>' +
