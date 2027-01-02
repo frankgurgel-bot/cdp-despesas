@@ -497,7 +497,7 @@ tr.falta-classif td{background:rgba(245,199,107,.055)}
 
 'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '3.4.1';
+const APP_VERSION = '3.4.2';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -3075,11 +3075,18 @@ function drawHistorico(){
    independentemente do filtro da lista abaixo — é o "quanto foi o mês". */
 function resumoDoMes(){
   const mes = ui.hist.resumoMes || mkOf(todayISO());
+  /* o resumo é do USUÁRIO logado: só as despesas dele. O administrador pode
+     ver as da família toda no seletor "quem". */
+  const eu = responsavelDoUsuario();
+  const quem = ui.hist.resumoQuem || 'eu';
   const doMes = (db.lancamentos || []).filter(l => {
     if (l.tipo === 'R') return false;
     /* a competência manda quando existe (compra no cartão cai na fatura) */
     const ref = l.cartaoId && l.competencia ? String(l.competencia) : mkOf(l.dataDespesa || l.data);
-    return ref === mes;
+    if (ref !== mes) return false;
+    if (quem === 'todos') return true;
+    if (!eu) return true;                 /* sem responsável ligado: mostra tudo */
+    return l.responsavelId === eu;
   });
   const total = doMes.reduce((t, l) => t + Number(l.valor || 0), 0);
 
@@ -3118,6 +3125,11 @@ function resumoDoMes(){
       <b>Resumo do mês</b>
       <select id="hist_res_mes">${meses.map(m => '<option value="' + m + '"' +
         (m === mes ? ' selected' : '') + '>' + mlabFull(m) + '</option>').join('')}</select>
+    </div>
+    <div class="chips-filtro" id="segQuem">
+      <button class="chip-f${quem !== 'todos' ? ' on' : ''}" data-quem="eu">
+        ${esc(eu ? respName(eu) : 'Só eu')}</button>
+      <button class="chip-f${quem === 'todos' ? ' on' : ''}" data-quem="todos">Toda a família</button>
     </div>
     <div class="res-total"><span>Total de despesas</span><b>${money(total)}</b></div>
     <div class="res-bloco">
@@ -5651,7 +5663,7 @@ function excluirAplicacao(id){
 
 /* ---------- clique global ---------- */
 function onClickHandler(ev){
-  const b = ev.target.closest('button, [data-go], [data-tab], [data-cad], [data-aba], [data-modo], [data-juros], [data-forma], [data-parc-n], [data-cartao-escolhido], [data-tipo-desp], [data-editar-tipodesp], [data-confclassif]');
+  const b = ev.target.closest('button, [data-go], [data-tab], [data-cad], [data-aba], [data-modo], [data-juros], [data-forma], [data-parc-n], [data-cartao-escolhido], [data-tipo-desp], [data-editar-tipodesp], [data-confclassif], [data-quem]');
 
   /* clique fora do painel "Mais" fecha o painel */
   if (ui.menuMais && !ev.target.closest('#menuMais') && !ev.target.closest('#tabMais')) {
@@ -5864,6 +5876,11 @@ function onClickHandler(ev){
   if (b.dataset.editarcli) { ui.cli = { edit: b.dataset.editarcli }; render(); window.scrollTo(0, 0); return; }
   if (b.dataset.removercli) { excluirCliente(b.dataset.removercli); return; }
   if (b.dataset.abriremp) { abrirEmprestimo(b.dataset.abriremp); return; }
+  if (b.dataset.quem) {
+    ui.hist.resumoQuem = b.dataset.quem;
+    render();
+    return;
+  }
   if (b.dataset.p) {
     if (ui.tab === 'historico') {
       if (b.dataset.p === 'tudo') {
