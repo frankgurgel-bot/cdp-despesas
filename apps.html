@@ -325,6 +325,66 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 .rec-valor{color:var(--accent);font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
 .rec-valor i{font-style:normal;font-size:10.5px;color:var(--muted);font-weight:600;margin-left:2px}
 .rec-item .row{margin-top:8px}
+
+/* ============================================================
+   LANÇAR — tela simples, boa no celular
+   ============================================================ */
+.lancar{padding:12px 12px 6px}
+.form-sec{border-top:1px solid var(--line);padding:12px 0 4px;margin-top:2px}
+.form-sec:first-of-type{border-top:0;padding-top:6px}
+.form-sec-tit{font-size:11px;font-weight:800;letter-spacing:.9px;text-transform:uppercase;
+  color:var(--muted);margin-bottom:9px}
+.lancar label{display:block;font-size:12px;color:var(--muted);font-weight:600;margin-bottom:9px}
+.lancar label input,.lancar label select{display:block;width:100%;margin-top:5px;font-size:16px}
+.lancar .lbl-valor{margin-bottom:2px}
+.lancar .inp-valor{font-size:26px;font-weight:800;color:var(--accent);
+  font-variant-numeric:tabular-nums;letter-spacing:-.4px;padding:12px 14px}
+/* elegibilidade de pagamento em chips, um por linha no celular */
+.chips-pag{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-bottom:10px}
+.chip-pag{display:flex;align-items:center;gap:9px;background:var(--bg);border:1px solid var(--line);
+  border-radius:13px;color:var(--muted);font-size:13px;font-weight:700;padding:12px 11px;
+  cursor:pointer;font-family:inherit;text-align:left;min-height:48px}
+.chip-pag .ico{font-size:18px;line-height:1}
+.chip-pag .txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip-pag.on{border-color:var(--accent);background:rgba(90,190,140,.12);color:var(--accent);
+  box-shadow:0 0 0 1px rgba(90,190,140,.35) inset}
+@media(max-width:430px){ .chips-pag{grid-template-columns:1fr 1fr} }
+/* resumo do cartão: total, parcelas e faturas antes de gravar */
+.resumo-cartao{margin-top:10px}
+.resumo-linhas{background:rgba(90,190,140,.07);border:1px solid rgba(90,190,140,.28);
+  border-radius:13px;padding:11px 13px;display:flex;flex-direction:column;gap:5px}
+.resumo-linhas > div{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:13px}
+.resumo-linhas > div > span{color:var(--muted);font-weight:600}
+.resumo-linhas > div > b{font-variant-numeric:tabular-nums;font-size:15px}
+.resumo-linhas .mini{font-size:11.5px;color:var(--muted);display:block}
+.resumo-vazio{border:1px dashed var(--line);border-radius:12px;padding:12px;font-size:12.5px;color:var(--muted)}
+.resumo-vazio.warn{color:#f5c76b;border-color:rgba(245,199,107,.4)}
+/* passo a passo das parcelas, com botões grandes */
+.stepper{display:flex;align-items:center;gap:10px;background:var(--bg2);border:1px solid var(--line);
+  border-radius:13px;padding:7px 9px;margin:4px 0 10px}
+.stepper > span{font-size:12px;font-weight:700;color:var(--muted);flex:1}
+.stepper .step{width:40px;height:40px;min-height:40px;border-radius:11px;border:1px solid var(--line);
+  background:var(--bg);color:var(--accent);font-size:19px;font-weight:800;cursor:pointer;font-family:inherit}
+.stepper input{width:56px;text-align:center;font-size:17px;font-weight:800;padding:8px 4px;margin:0}
+/* botão incluir tipo de despesa ao lado do campo */
+.lbl-com-acao{position:relative}
+.btn-acao-mini{position:absolute;right:0;top:-2px;width:28px;height:28px;min-height:28px;border-radius:9px;
+  border:1px solid var(--line);background:var(--bg2);color:var(--accent);font-size:16px;font-weight:800;
+  cursor:pointer;font-family:inherit}
+.row-add{display:flex;gap:7px;align-items:center;margin:2px 0 12px}
+.row-add input{flex:1;margin:0;font-size:15px;padding:10px 12px}
+.row-add .btn{margin:0;white-space:nowrap}
+.btn.grande{min-height:50px;font-size:16px;font-weight:800}
+/* ranking de cartões */
+.melhor-lista{display:flex;flex-direction:column;gap:7px;margin-top:8px}
+.melhor-item{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  background:var(--bg2);border:1px solid var(--line);border-radius:12px;padding:10px 12px;
+  cursor:pointer;font-family:inherit;text-align:left;color:var(--txt)}
+.melhor-item.top{border-color:rgba(90,190,140,.5);background:rgba(90,190,140,.08)}
+.melhor-item .mi-esq,.melhor-item .mi-dir{display:flex;flex-direction:column;gap:2px}
+.melhor-item .mi-dir{text-align:right;color:var(--accent)}
+.melhor-item b{font-size:13.5px}
+.melhor-item .mini{font-size:11px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -341,7 +401,7 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 <div class="versao-barra" id="versaoBarra">CDP v—</div>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '3.1.1';
+const APP_VERSION = '3.2.0';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -414,10 +474,10 @@ let MODAL_USER = null;
 let toastT = null;
 const LISTAS = ['users', 'responsaveis', 'centros', 'centrosReceita', 'tipos', 'subtipos',
                'formas', 'cartoes', 'contas', 'aplicacoes', 'lancamentos', 'clientes',
-               'emprestimos', 'importados', 'recorrencias'];
+               'emprestimos', 'importados', 'recorrencias', 'tiposDespesa'];
 const COLS = ['users', 'responsaveis', 'centros', 'centrosReceita', 'tipos', 'subtipos',
               'formas', 'cartoes', 'contas', 'aplicacoes', 'lancamentos', 'clientes', 'emprestimos',
-              'recorrencias'];
+              'recorrencias', 'tiposDespesa'];
 
 const SB_PADRAO = {
   provider: 'supabase',
@@ -453,6 +513,10 @@ const FORMAS_PADRAO = [
   { nome: 'Dinheiro',          credito: false }
 ];
 
+/* ponto de partida dos TIPOS DE DESPESA (o usuário inclui, altera e exclui) */
+const TIPOS_DESPESA_BASE = ['Casa', 'Veículos', 'Supermercado', 'Carne', 'Saúde',
+  'Educação', 'Lazer', 'Vestuário', 'Combustível', 'Outros'];
+
 const TIPOS_PADRAO = [
   { nome: 'Alimentação', subs: ['Supermercado', 'Padaria', 'Restaurantes', 'Delivery'] },
   { nome: 'Moradia',     subs: ['Aluguel', 'Energia', 'Água', 'Internet', 'Condomínio'] },
@@ -479,12 +543,13 @@ function defaultDB(){
   const base = { version: 2, updatedAt: null, users: [], responsaveis: [], centros: [], tipos: [],
                  subtipos: [], formas: [], cartoes: [], lancamentos: [], faturasPago: {},
                  centrosReceita: [], contas: [], aplicacoes: [], clientes: [], emprestimos: [],
-                 importados: [], recorrencias: [],
+                 importados: [], recorrencias: [], tiposDespesa: [],
                  deleted: [], config: { currentUser: '' } };
   base.centros = comData(CENTRO_BASE.map((n, i) => ({ id: 'c_pad' + i, nome: n, tipo: 'pessoa' })), 'c_pad');
   /* responsável = quem fez a despesa; começa com as pessoas da família */
   base.responsaveis = comData(RESPONSAVEL_BASE.map((n, i) => ({ id: 'r_pad' + i, nome: n })), 'r_pad');
   base.centrosReceita = comData(RECEITA_BASE.map((n, i) => ({ id: 'cr_pad' + i, nome: n })), 'cr_pad');
+  base.tiposDespesa = comData(TIPOS_DESPESA_BASE.map((n, i) => ({ id: 'td_pad' + i, nome: n })), 'td_pad');
   base.semeado = true;
   base.formas  = FORMAS_PADRAO.map((f, i) => ({ id: 'f_' + i, nome: f.nome, credito: !!f.credito, debito: !!f.debito }));
   /* subtipos e sub-subtipos são cadastrados pelo usuário, dentro de cada centro:
@@ -498,7 +563,7 @@ function migrate(o){
   if (!o || typeof o !== 'object') return d;
   ['users', 'responsaveis', 'centros', 'centrosReceita', 'tipos', 'subtipos', 'formas',
    'cartoes', 'contas', 'aplicacoes', 'lancamentos', 'clientes', 'emprestimos', 'importados',
-   'recorrencias']
+   'recorrencias', 'tiposDespesa']
     .forEach(k => { if (!Array.isArray(o[k])) o[k] = []; });
   if (!o.faturasPago || typeof o.faturasPago !== 'object') o.faturasPago = {};
   if (!o.config) o.config = { currentUser: '' };
@@ -621,6 +686,18 @@ function subsDoSubtipo(paiId){
 }
 function subtipoPorId(id){ return byId(db.subtipos || [], id); }
 /* nome completo: "Energia › Conta de luz" */
+/* nome do TIPO DA DESPESA guardado no lançamento (casa, veículos, supermercado).
+   Base antiga: o lançamento tem subtipoId, que continua sendo mostrado. */
+function nomeTipoDespesa(l){
+  if (!l) return '';
+  if (l.tipoDespesaId) {
+    const t = byId(db.tiposDespesa || [], l.tipoDespesaId);
+    if (t) return t.nome;
+  }
+  if (l.subtipoId) return caminhoSubtipo(l.subtipoId);
+  return '';
+}
+
 function caminhoSubtipo(id){
   const s = subtipoPorId(id);
   if (!s) return '';
@@ -730,7 +807,7 @@ function repararBase(o){
   if (!o) return false;
   const campos = ['users', 'responsaveis', 'centros', 'centrosReceita', 'tipos', 'subtipos',
     'formas', 'cartoes', 'contas', 'aplicacoes', 'lancamentos', 'clientes', 'emprestimos',
-    'importados', 'recorrencias', 'deleted'];
+    'importados', 'recorrencias', 'tiposDespesa', 'deleted'];
   let mudou = false;
   campos.forEach(k => { if (!Array.isArray(o[k])) { o[k] = []; mudou = true; } });
   if (!o.faturasPago || typeof o.faturasPago !== 'object') { o.faturasPago = {}; mudou = true; }
@@ -739,6 +816,14 @@ function repararBase(o){
      Semeia uma única vez (na base nova). Depois disso, lista vazia é uma
      escolha do usuário e NÃO pode ser reposta — senão o que ele apagou volta
      na próxima sincronização. */
+  /* tipos de despesa: só semeia se a base nunca teve nenhum (nunca repõe apagado) */
+  if (!o.tiposDespesa || !o.tiposDespesa.length) {
+    if (!o.tiposDespSemeados) {
+      o.tiposDespesa = TIPOS_DESPESA_BASE.map((n, i) => mark({ id: 'td_pad' + i, nome: n }));
+      o.tiposDespSemeados = true;
+      mudou = true;
+    }
+  }
   if (!o.semeado) {
     if (!o.centros.length) o.centros = comData(CENTRO_BASE.map((n, i) => ({ id: 'c_pad' + i, nome: n, tipo: 'pessoa' })), 'c_pad');
     if (!o.centrosReceita.length) o.centrosReceita = comData(RECEITA_BASE.map((n, i) => ({ id: 'cr_pad' + i, nome: n })), 'cr_pad');
@@ -1393,6 +1478,7 @@ const SECOES_CADASTRO = [
   ['cartoes',      'Cartões',               '🏦', 'Cartões de crédito'],
   ['contas',       'Contas bancárias',      '🏛️', 'Bancos e contas'],
   ['aplicacoes',   'Aplicações',            '📈', 'Investimentos'],
+  ['tiposdespesa', 'Tipos de despesa',      '🏷️', 'Casa, veículos, supermercado...'],
   ['recorrentes',  'Assinaturas',           '🔁', 'Cobranças que repetem todo mês'],
   ['usuarios',     'Usuários',              '🔑', 'Quem entra no sistema'],
   ['menu',         'Menu do app',           '📱', 'Quais ícones aparecem embaixo'],
@@ -1430,6 +1516,7 @@ function viewCadastros(){
   else if (sec === 'usuarios') body = cadUsuarios();
   else if (sec === 'menu') body = cadMenuApp();
   else if (sec === 'recorrentes') body = viewRecorrencias();
+  else if (sec === 'tiposdespesa') body = viewTiposDespesa();
   else body = viewAjustes();
 
   return '<div class="card topo-secao">' +
@@ -2113,112 +2200,208 @@ function salvarMenuApp(){
 
 
 /* ============================================================
-   LANÇAR
+   LANÇAR — tela simples, feita para o celular
    ------------------------------------------------------------
-   Data do lançamento (automática), data da despesa, descrição,
-   forma de pagamento, centro de despesa, tipo, subtipo, valor e
-   o modo: à vista ou parcelado (com/sem juros).
+   Um lançamento guarda:
+     - o responsável (usuário que está logado, confirmado)
+     - a data da compra
+     - o tipo de pagamento (Dinheiro, PIX, Cartão de Crédito,
+       Cartão de Débito, Cheque, Promissória, Duplicata)
+     - o centro de custo (Frank, Clara, Icavel, Assisvel, Postos)
+     - a descrição
+     - o tipo da despesa (casa, veículos, supermercado, carne...)
+     - o valor
+   Cartão de crédito abre as opções: à vista ou parcelado; parcelado
+   pergunta com/sem juros e o número de parcelas. A primeira fatura é
+   calculada pela MELHOR DATA do cartão (o dia do fechamento):
+     - compra ANTES da melhor data  -> entra na fatura que está fechando
+     - compra NA melhor data ou depois -> entra na fatura seguinte
+   e as demais parcelas caem nos meses seguintes.
    ============================================================ */
+
+/* ícone de cada tipo de pagamento, pelo nome cadastrado */
+function iconePagamento(nome){
+  const n = semAcento(nome);
+  if (n.indexOf('dinheiro') >= 0) return '💵';
+  if (n.indexOf('pix') >= 0) return '⚡';
+  if (n.indexOf('credito') >= 0) return '💳';
+  if (n.indexOf('debito') >= 0) return '💳';
+  if (n.indexOf('cheque') >= 0) return '📝';
+  if (n.indexOf('promissoria') >= 0) return '🧾';
+  if (n.indexOf('duplicata') >= 0) return '🧾';
+  if (n.indexOf('boleto') >= 0) return '🧾';
+  if (n.indexOf('ted') >= 0 || n.indexOf('transferencia') >= 0) return '🏦';
+  return '•';
+}
+
+function ehCartaoCredito(forma){ return !!(forma && forma.credito); }
+function ehCartaoDebito(forma){ return !!(forma && forma.debito); }
+
+/* a MELHOR DATA de compra no cartão é o dia do fechamento: comprando nesse
+   dia (ou depois) a compra só entra na fatura seguinte, ganhando um mês. */
+function melhorDataCartao(cartaoId){
+  const c = byId(db.cartoes, cartaoId);
+  return c && c.fechamento ? parseInt(c.fechamento, 10) || 0 : 0;
+}
+
+/* em qual fatura cai uma compra feita nesta data */
+function primeiraFatura(dataISO, cartaoId){
+  const base = mkOf(dataISO);
+  const fech = melhorDataCartao(cartaoId);
+  if (!fech) return base;
+  const dia = parseInt(String(dataISO || '').slice(8, 10), 10) || 0;
+  /* antes da melhor data: já entra na fatura que está fechando;
+     na melhor data ou depois: só na fatura seguinte */
+  return dia >= fech ? addMonths(base, 1) : base;
+}
 
 function viewLancar(){
   const F = ui.form || {};
   const forma = byId(db.formas, F.formaId || '');
-  const ehCredito = !!(forma && forma.credito);
-  /* subtipos do centro escolhido; o sub-subtipo depende do subtipo */
-  /* responsável padrão: o usuário que está logado (confirmado antes de gravar) */
+  const ehCredito = ehCartaoCredito(forma);
+  const parcelado = F.parcelado === true;
+  const comJuros = F.juros === '1';
+  const ehReceita = F.tipoReg === 'R';
+
+  /* responsável padrão: quem está logado */
   const euId = responsavelDoUsuario();
   const respAtual = F.responsavelId || euId;
-  const centroId = F.centroId || '';
-  const subs = centroId ? subtiposDoCentro(centroId) : [];
-  const filhos = F.subtipoId ? subsDoSubtipo(F.subtipoId) : [];
-  const parcelado = F.parcelado === true;
-  const recorrente = F.recorrente === true;
 
-  const cartaoOpt = db.cartoes.length
-    ? selectOpts(db.cartoes.map(c => [c.id, c.nome]), F.cartaoId || (db.cartoes[0] && db.cartoes[0].id))
-    : '';
+  const valor = F.valor ? String(F.valor) : '';
+  const parcelas = F.parcelas || 2;
+
+  /* tipos de despesa cadastrados (o usuário inclui, altera e exclui) */
+  const tipos = (db.tiposDespesa || []).slice().sort((a, b) =>
+    String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+
+  const cartaoSel = F.cartaoId || (db.cartoes[0] && db.cartoes[0].id) || '';
+
+  /* ---- resumo do cartão de crédito: total e parcelas, antes de gravar ---- */
+  let resumoCartao = '';
+  if (ehCredito) {
+    const v = num(valor);
+    if (!v) {
+      resumoCartao = '<div class="resumo-vazio">Informe o valor para ver o total e as parcelas.</div>';
+    } else if (!cartaoSel) {
+      resumoCartao = '<div class="resumo-vazio warn">Cadastre o cartão em Cadastros → Cartões.</div>';
+    } else if (!parcelado) {
+      const fat = primeiraFatura(F.data || todayISO(), cartaoSel);
+      resumoCartao = '<div class="resumo-linhas">' +
+        '<div><span>Total</span><b>' + money(v) + '</b></div>' +
+        '<div><span>Fatura</span><b>' + mlab(fat) + '</b></div>' +
+        '<div class="mini">À vista: entra inteira na fatura de ' + mlabFull(fat) + '.</div>' +
+        '</div>';
+    } else {
+      const n = Math.max(2, Math.floor(num(parcelas) || 2));
+      let parcela = Math.floor((v / n) * 100) / 100;
+      let total = v;
+      if (comJuros && num(F.parcelaValor) > 0) {
+        parcela = num(F.parcelaValor);
+        total = num(F.totalPago) > 0 ? num(F.totalPago) : parcela * n;
+      }
+      const fat1 = primeiraFatura(F.data || todayISO(), cartaoSel);
+      const fatN = addMonths(fat1, n - 1);
+      resumoCartao = '<div class="resumo-linhas">' +
+        '<div><span>Parcelas</span><b>' + n + 'x de ' + money(parcela) + '</b></div>' +
+        '<div><span>Total</span><b>' + money(total) + '</b></div>' +
+        '<div><span>1ª fatura</span><b>' + mlab(fat1) + '</b></div>' +
+        '<div><span>Última</span><b>' + mlab(fatN) + '</b></div>' +
+        (comJuros ? '<div class="mini warn">com juros</div>' : '<div class="mini">sem juros</div>') +
+        '</div>';
+    }
+  }
+
+  const chipPag = (db.formas || []).filter(f => f && f.nome).map(f => {
+    const on = (F.formaId || '') === f.id;
+    return '<button class="chip-pag' + (on ? ' on' : '') + '" data-forma="' + f.id + '">' +
+      '<span class="ico">' + iconePagamento(f.nome) + '</span>' +
+      '<span class="txt">' + esc(f.nome) + '</span></button>';
+  }).join('');
 
   return `
-  <div class="card">
+  <div class="card lancar">
     <div class="seg" id="segTipo">
-      <button class="${F.tipoReg !== 'R' ? 'on' : ''}" data-tipo="D">Despesa</button>
-      <button class="${F.tipoReg === 'R' ? 'on' : ''}" data-tipo="R">Receita</button>
+      <button class="${!ehReceita ? 'on' : ''}" data-tipo="D">Despesa</button>
+      <button class="${ehReceita ? 'on' : ''}" data-tipo="R">Receita</button>
     </div>
 
-    <div class="grid2">
-      <label>Data da despesa
-        <input type="date" id="f_data" value="${esc(F.data || todayISO())}">
-      </label>
-      <label>Valor (R$)
-        <input type="text" inputmode="decimal" id="f_valor" placeholder="0,00" value="${esc(F.valor || '')}">
-      </label>
-    </div>
-    <div class="hint mini" id="dataLanc">Lançamento registrado em ${fmtD(todayISO())}</div>
-
-    <label>Lançamento (descrição)
-      <input type="text" id="f_desc" placeholder="Ex.: Compra no mercado" value="${esc(F.descricao || '')}">
-    </label>
-
-    <div id="boxReceita" style="${F.tipoReg === 'R' ? '' : 'display:none'}">
-      <label>Centro de receita <span class="hint">(de onde veio o dinheiro)</span>
-        <select id="f_creceita">${opt(db.centrosReceita || [], F.centroReceitaId || '', c => c.nome, '—')}</select>
-      </label>
+    <div class="form-sec">
+      <div class="form-sec-tit">Quem e quando</div>
+      <div class="grid2">
+        <label>Responsável
+          <select id="f_resp">${opt(db.responsaveis || [], respAtual, r => r.nome, '—')}</select>
+        </label>
+        <label>Data da compra
+          <input type="date" id="f_data" value="${esc(F.data || todayISO())}">
+        </label>
+      </div>
     </div>
 
-    <div id="boxDespesa" style="${F.tipoReg === 'R' ? 'display:none' : ''}">
-    <div class="grid2">
-      <label>Responsável <span class="hint">(quem fez a despesa)</span>
-        <select id="f_resp">${opt(db.responsaveis || [], respAtual, r => r.nome, '—')}</select>
+    <div class="form-sec">
+      <div class="form-sec-tit">O que foi</div>
+      <label>Descrição
+        <input type="text" id="f_desc" placeholder="Ex.: Compra no supermercado" value="${esc(F.descricao || '')}">
       </label>
-      <label>Centro de despesa <span class="hint">(de quem é)</span>
-        <select id="f_centro">${opt(db.centros, F.centroId || '', c => c.nome, '—')}</select>
-      </label>
-      <label>Forma de pagamento
-        <select id="f_forma">${opt(db.formas, F.formaId || '', f => f.nome, '—')}</select>
-      </label>
-    </div>
-
-    <div class="grid2">
-      <label>Subtipo <span class="hint">(do centro)</span>
-        <select id="f_subtipo">${subs.length
-          ? opt(subs, F.subtipoId || '', s => s.nome, '—')
-          : '<option value="">— cadastre em Cadastros → Subtipos —</option>'}</select>
-      </label>
-      <label>Sub-subtipo
-        <select id="f_sub2"${filhos.length ? '' : ' disabled'}>
-          ${filhos.length ? opt(filhos, F.sub2Id || '', s => s.nome, '—')
-            : '<option value="">—</option>'}
-        </select>
-      </label>
-    </div>
-
-    </div>
-
-    <div id="boxCartao" style="${ehCredito ? '' : 'display:none'}">
-      <label>Cartão
-        ${db.cartoes.length ? '<select id="f_cartao">' + cartaoOpt + '</select>'
-          : '<div class="hint err">Cadastre o cartão em Cadastros → Cartões.</div>'}
-      </label>
-      <div class="card-in">
-        <b>Como foi pago</b>
-        <div class="seg small" id="segParc">
-          <button class="${!parcelado && !recorrente ? 'on' : ''}" data-modo="avista">À vista</button>
-          <button class="${parcelado ? 'on' : ''}" data-modo="parcelado">Parcelado</button>
-          <button class="${recorrente ? 'on' : ''}" data-modo="recorrente">Recorrente</button>
+      <div id="boxReceita" style="${ehReceita ? '' : 'display:none'}">
+        <label>Centro de receita <span class="hint">(de onde veio)</span>
+          <select id="f_creceita">${opt(db.centrosReceita || [], F.centroReceitaId || '', c => c.nome, '—')}</select>
+        </label>
+      </div>
+      <div id="boxDespesa" style="${ehReceita ? 'display:none' : ''}">
+        <div class="grid2">
+          <label>Centro de custo
+            <select id="f_centro">${opt(db.centros, F.centroId || '', c => c.nome, '—')}</select>
+          </label>
+          <label class="lbl-com-acao">Tipo da despesa
+            <select id="f_tipodesp">${tipos.length
+              ? opt(tipos, F.tipoDespesaId || '', t => t.nome, '—')
+              : '<option value="">— cadastre abaixo —</option>'}</select>
+            <button class="btn-acao-mini" id="btnNovoTipoDesp" title="Incluir tipo de despesa">＋</button>
+          </label>
         </div>
+        <div class="row-add" id="boxNovoTipoDesp" style="display:none">
+          <input type="text" id="f_novo_tipodesp" placeholder="Novo tipo (ex.: Farmácia)">
+          <button class="btn xs primary" id="btnSalvarTipoDesp">Salvar</button>
+          <button class="btn xs" id="btnCancelarTipoDesp">Cancelar</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-sec">
+      <div class="form-sec-tit">Valor</div>
+      <label class="lbl-valor">Valor total (R$)
+        <input type="text" inputmode="decimal" id="f_valor" class="inp-valor"
+          placeholder="0,00" value="${esc(valor)}">
+      </label>
+    </div>
+
+    <div class="form-sec">
+      <div class="form-sec-tit">Como foi pago</div>
+      <div class="chips-pag" id="chipsPag">${chipPag || '<div class="hint warn">Cadastre os tipos de pagamento em Cadastros.</div>'}</div>
+
+      <div id="boxCartao" style="${ehCredito ? '' : 'display:none'}">
+        <label>Cartão
+          ${db.cartoes.length
+            ? '<select id="f_cartao">' + selectOpts(db.cartoes.map(c => [c.id, c.nome]), cartaoSel) + '</select>'
+            : '<div class="hint err">Cadastre o cartão em Cadastros → Cartões.</div>'}
+        </label>
+        <div class="seg small" id="segParc">
+          <button class="${parcelado ? '' : 'on'}" data-modo="avista">À vista</button>
+          <button class="${parcelado ? 'on' : ''}" data-modo="parcelado">Parcelado</button>
+        </div>
+
         <div id="boxParcelas" style="${parcelado ? '' : 'display:none'}">
-          <div class="grid2">
-            <label>Nº de parcelas
-              <select id="f_parc">${selectOpts(Array.from({length: 24}, (_, i) => [String(i + 2), (i + 2) + 'x']), F.parcelas || '2')}</select>
-            </label>
-            <label>Juros
-              <select id="f_juros">
-                <option value="0"${F.juros === '1' ? '' : ' selected'}>Sem juros</option>
-                <option value="1"${F.juros === '1' ? ' selected' : ''}>Com juros</option>
-              </select>
-            </label>
+          <div class="stepper">
+            <span>Parcelas</span>
+            <button class="step" data-parc-n="-1">−</button>
+            <input type="text" inputmode="numeric" id="f_parc" value="${esc(String(parcelas))}">
+            <button class="step" data-parc-n="1">＋</button>
           </div>
-          <div class="grid2" id="boxJuros" style="${F.juros === '1' ? '' : 'display:none'}">
+          <div class="seg small" id="segJuros">
+            <button class="${comJuros ? '' : 'on'}" data-juros="0">Sem juros</button>
+            <button class="${comJuros ? 'on' : ''}" data-juros="1">Com juros</button>
+          </div>
+          <div class="grid2" id="boxJuros" style="${comJuros ? '' : 'display:none'}">
             <label>Valor da parcela (R$)
               <input type="text" inputmode="decimal" id="f_parcvalor" value="${esc(F.parcelaValor || '')}" placeholder="0,00">
             </label>
@@ -2226,250 +2409,188 @@ function viewLancar(){
               <input type="text" inputmode="decimal" id="f_total" value="${esc(F.totalPago || '')}" placeholder="calculado">
             </label>
           </div>
-          <div class="hint" id="prevParcela"></div>
         </div>
-        <div id="boxRecorrente" style="${recorrente ? '' : 'display:none'}">
-          <div class="hint">Cobrança que se repete <b>todo mês</b> na fatura deste cartão até você
-            cancelar — assinatura, mensalidade, academia. Cada mês vira um lançamento próprio.</div>
-          <label class="check-rec">
-            <input type="checkbox" id="f_semfim"${F.semFim === false ? '' : ' checked'}>
-            <span>Sem data para terminar (vai até eu cancelar)</span>
-          </label>
-          <div id="boxFimRec" class="grid2" style="${(F.semFim === false && F.mesesRec) ? '' : 'display:none'}">
-            <label>Repetir por quantos meses
-              <input type="text" inputmode="numeric" id="f_meses_rec" value="${esc(F.mesesRec || '')}" placeholder="ex.: 12">
-            </label>
-          </div>
-          <div class="hint" id="prevRec"></div>
-        </div>
+
+        <div class="resumo-cartao" id="resumoCartao">${resumoCartao}</div>
       </div>
     </div>
-
-    <div class="card-in" id="boxMelhor">
-      <div class="row between">
-        <b>Qual cartão usar?</b>
-        <button class="btn xs" id="btnMelhor">comparar</button>
-      </div>
-      <div class="hint mini">Mostro em qual cartão a compra cai mais tarde na fatura, contando o fechamento de cada um.</div>
-      <div id="melhorRes"></div>
-    </div>
-
-    <label>Observação <span class="hint">(opcional)</span>
-      <input type="text" id="f_obs" value="${esc(F.obs || '')}">
-    </label>
 
     <div class="row">
-      <button class="btn primary" id="btnSalvar">${F.editing ? 'Salvar alteração' : 'Lançar'}</button>
+      <button class="btn primary grande" id="btnSalvar">${F.editing ? 'Salvar alteração' : 'Lançar'}</button>
       <button class="btn" id="btnLimpar">Limpar</button>
     </div>
   </div>
+
   <div class="card">
     <div class="row between"><b>Últimos lançamentos</b><button class="btn xs" data-go="historico">ver todos</button></div>
-    ${tabelaLanc(db.lancamentos.slice().sort((a, b) => (b.dataDespesa || '').localeCompare(a.dataDespesa || '')).slice(0, 6), true)}
+    ${tabelaLanc(db.lancamentos.slice().sort((a, b) => (b.dataDespesa || '').localeCompare(a.dataDespesa || '')).slice(0, 5), true)}
   </div>`;
 }
 
+/* lê a tela; devolve tudo o que o lançamento precisa */
 function formValues(){
-  const parcOn = $('#boxParcelas') && $('#boxParcelas').style.display !== 'none';
-  const jurosOn = $('#boxJuros') && $('#boxJuros').style.display !== 'none';
-  const recOn = $('#boxRecorrente') && $('#boxRecorrente').style.display !== 'none';
+  const g = id => { const e = document.getElementById(id); return e ? e.value : ''; };
+  const visivel = id => {
+    const e = document.getElementById(id);
+    return !!(e && e.style.display !== 'none');
+  };
+  const forma = byId(db.formas, g('f_forma') || (ui.form && ui.form.formaId) || '');
+  const credito = ehCartaoCredito(forma);
+  const parcelOn = visivel('boxParcelas');
+  const jurosOn = visivel('boxJuros');
   return {
-    tipoReg: $('#segTipo .on').dataset.tipo,
-    data: $('#f_data').value,
-    valor: num($('#f_valor').value),
-    descricao: $('#f_desc').value.trim(),
-    responsavelId: $('#f_resp') ? $('#f_resp').value : '',
-    centroReceitaId: $('#f_creceita') ? $('#f_creceita').value : '',
-    centroId: $('#f_centro').value,
-    formaId: $('#f_forma').value,
-    contaId: $('#f_conta') ? $('#f_conta').value : '',
-    subtipoId: $('#f_subtipo').value,
-    sub2Id: $('#f_sub2') ? $('#f_sub2').value : '',
-    cartaoId: $('#f_cartao') ? $('#f_cartao').value : '',
-    parcelado: !!parcOn,
-    parcelas: ($('#f_parc') ? num($('#f_parc').value) : 1) || 1,
-    comJuros: !!(jurosOn && $('#f_juros') && $('#f_juros').value === '1'),
-    parcelaValor: ($('#f_parcvalor') && jurosOn) ? num($('#f_parcvalor').value) : 0,
-    totalPago: ($('#f_total') && jurosOn) ? num($('#f_total').value) : 0,
-    recorrente: !!recOn,
-    semFim: $('#f_semfim') ? $('#f_semfim').checked : true,
-    mesesRec: ($('#f_meses_rec') ? num($('#f_meses_rec').value) : 0) || 0,
-    obs: $('#f_obs').value.trim()
+    tipoReg: (document.querySelector('#segTipo .on') || { dataset: {} }).dataset.tipo || 'D',
+    data: g('f_data'),
+    valor: num(g('f_valor')),
+    descricao: String(g('f_desc')).trim(),
+    responsavelId: g('f_resp'),
+    centroReceitaId: g('f_creceita'),
+    centroId: g('f_centro'),
+    tipoDespesaId: g('f_tipodesp'),
+    formaId: (ui.form && ui.form.formaId) || '',
+    cartaoId: g('f_cartao'),
+    parcelado: !!(credito && parcelOn),
+    parcelas: Math.max(2, Math.floor(num(g('f_parc')) || 2)),
+    juros: jurosOn ? '1' : '0',
+    comJuros: !!(credito && parcelOn && jurosOn),
+    parcelaValor: jurosOn ? num(g('f_parcvalor')) : 0,
+    totalPago: jurosOn ? num(g('f_total')) : 0,
+    obs: g('f_obs')
   };
 }
 
+/* prévia viva do resumo do cartão (chamada a cada mudança na tela) */
 function atualizaPreview(){
+  const box = document.getElementById('resumoCartao');
+  if (!box) return;
   const f = formValues();
-  const prev = $('#prevParcela');
-  if (!prev) return;
   const forma = byId(db.formas, f.formaId);
-  if (!forma || !forma.credito) { prev.textContent = ''; return; }
-  if (f.recorrente) {
-    prev.textContent = '';
-    const pr = $('#prevRec');
-    if (pr) {
-      const mk0 = competenciaCartao(f.data || todayISO(), f.cartaoId);
-      if (f.semFim) {
-        pr.innerHTML = '<b>' + money(f.valor) + '</b> por mês, a partir de ' + mlab(mk0) +
-          '. Vai repetir até você cancelar em <b>Cadastros → Assinaturas</b>.';
-      } else {
-        const n = Math.max(1, Math.floor(f.mesesRec || 1));
-        pr.innerHTML = '<b>' + money(f.valor) + '</b> por mês, em ' + n + ' mês(es): de ' +
-          mlab(mk0) + ' a ' + mlab(addMonths(mk0, n - 1)) + ' · total <b>' + money(f.valor * n) + '</b>.';
-      }
-    }
+  if (!ehCartaoCredito(forma)) return;
+
+  const v = f.valor;
+  if (!v) { box.innerHTML = '<div class="resumo-vazio">Informe o valor para ver o total e as parcelas.</div>'; return; }
+  if (!f.cartaoId) { box.innerHTML = '<div class="resumo-vazio warn">Cadastre o cartão em Cadastros → Cartões.</div>'; return; }
+
+  if (!f.parcelado) {
+    const fat = primeiraFatura(f.data || todayISO(), f.cartaoId);
+    box.innerHTML = '<div class="resumo-linhas">' +
+      '<div><span>Total</span><b>' + money(v) + '</b></div>' +
+      '<div><span>Fatura</span><b>' + mlab(fat) + '</b></div>' +
+      '<div class="mini">À vista: entra inteira na fatura de ' + mlabFull(fat) + '.</div></div>';
     return;
   }
-  if (!f.parcelado) { prev.textContent = 'À vista: entra inteiro em uma fatura.'; return; }
-
-  const n = Math.max(2, f.parcelas || 2);
-  let parcela = f.valor / n, total = f.valor;
-  if (f.comJuros && f.parcelaValor > 0) { parcela = f.parcelaValor; total = f.parcelaValor * n; }
-  const mk = competenciaCartao(f.data || todayISO(), f.cartaoId);
-  const ultimo = addMonths(mk, n - 1);
-  prev.innerHTML = n + 'x de <b>' + money(parcela) + '</b> · total <b>' + money(total) + '</b>' +
-    '<br>1ª fatura: ' + mlab(mk) + ' · última: ' + mlab(ultimo) +
-    (f.comJuros ? ' · <b class="warn">com juros</b>' : ' · sem juros');
+  const n = f.parcelas;
+  let parcela = Math.floor((v / n) * 100) / 100;
+  let total = v;
+  if (f.comJuros && f.parcelaValor > 0) {
+    parcela = f.parcelaValor;
+    total = f.totalPago > 0 ? f.totalPago : parcela * n;
+  }
+  const fat1 = primeiraFatura(f.data || todayISO(), f.cartaoId);
+  const fatN = addMonths(fat1, n - 1);
+  box.innerHTML = '<div class="resumo-linhas">' +
+    '<div><span>Parcelas</span><b>' + n + 'x de ' + money(parcela) + '</b></div>' +
+    '<div><span>Total</span><b>' + money(total) + '</b></div>' +
+    '<div><span>1ª fatura</span><b>' + mlab(fat1) + '</b></div>' +
+    '<div><span>Última</span><b>' + mlab(fatN) + '</b></div>' +
+    (f.comJuros ? '<div class="mini warn">com juros</div>' : '<div class="mini">sem juros</div>') + '</div>';
 }
 
-/* grava um lançamento, parcelando quando for o caso */
+/* grava o lançamento (parcelado cria uma linha por mês, na fatura certa) */
 function salvarLancamento(){
   const f = formValues();
-  if (!f.data) return toast('Informe a data da despesa.', 'err');
+  if (!f.data) return toast('Informe a data da compra.', 'err');
   if (!f.valor) return toast('Informe o valor.', 'err');
   if (!f.descricao) return toast('Informe a descrição.', 'err');
+
   const ehR = f.tipoReg === 'R';
-  if (ehR) {
-    if (!f.centroReceitaId) return toast('Escolha o centro de receita (de onde veio o dinheiro).', 'err');
-  } else {
-    if (!f.responsavelId) return toast('Escolha o responsável pela despesa.', 'err');
-    if (!f.centroId) return toast('Escolha o centro de despesa.', 'err');
-  }
-  if (!f.formaId) return toast('Escolha a forma de pagamento.', 'err');
+  if (!f.formaId && !ehR) return toast('Escolha como foi pago.', 'err');
+  if (ehR && !f.centroReceitaId) return toast('Escolha o centro de receita.', 'err');
+  if (!ehR && !f.responsavelId) return toast('Escolha o responsável.', 'err');
+  if (!ehR && !f.centroId) return toast('Escolha o centro de custo.', 'err');
 
   const forma = byId(db.formas, f.formaId);
-  const credito = !!(forma && forma.credito);
-  if (credito && !f.cartaoId && db.cartoes.length) return toast('Escolha o cartão.', 'err');
+  const credito = ehCartaoCredito(forma);
+  if (credito && !f.cartaoId) return toast('Escolha o cartão.', 'err');
 
-  /* sempre confirma quem é o responsável */
-  const respNome = byId(db.responsaveis || [], f.responsavelId)
-    ? byId(db.responsaveis || [], f.responsavelId).nome : '';
-  if (respNome && f.responsavelId !== responsavelDoUsuario()) {
+  /* confirma o responsável (o padrão é quem está logado) */
+  const respObj = byId(db.responsaveis || [], f.responsavelId);
+  const respNome = respObj ? respObj.nome : '';
+  if (!ehR && respNome && f.responsavelId !== responsavelDoUsuario()) {
     if (!confirmar('Confirmar que o responsável é ' + respNome + '?\n\n(Você está entrando como ' +
       (usuarioLogado() ? usuarioLogado().nome : '—') + '.)')) return;
-  } else if (respNome) {
-    if (!confirmar('Lançar ' + money(f.valor) + ' como responsável ' + respNome + '?')) return;
   }
 
   const agora = new Date().toISOString();
-  /* o detalhe final é o sub-subtipo, quando existe */
-  const detalheId = f.sub2Id || f.subtipoId;
 
-  /* edição: altera só o registro escolhido */
+  /* ---- EDIÇÃO ---- */
   if (ui.form.editing) {
     const l = byId(db.lancamentos, ui.form.editing);
     if (l) {
       l.tipo = f.tipoReg;
       l.dataLancamento = l.dataLancamento || agora;
-      l.dataDespesa = f.data;
-      l.data = f.data;
+      l.dataDespesa = f.data; l.data = f.data;
       l.valor = f.valor;
       l.descricao = f.descricao;
-      if (f.tipoReg === 'R') {
-        l.tipo = 'R';
-        l.centroReceitaId = f.centroReceitaId;
-        l.centroId = ''; l.subtipoId = ''; l.sub2Id = '';
-      } else {
-        l.tipo = 'D';
-        l.centroReceitaId = '';
-      }
       l.responsavelId = f.responsavelId;
-      l.centroId = f.centroId;
+      l.centroId = ehR ? '' : f.centroId;
+      l.centroReceitaId = ehR ? f.centroReceitaId : '';
       l.formaId = f.formaId;
-      l.subtipoId = f.subtipoId;
-      l.sub2Id = f.sub2Id || '';
-      l.detalheId = detalheId;
+      l.tipoDespesaId = ehR ? '' : (f.tipoDespesaId || '');
       l.cartaoId = credito ? f.cartaoId : '';
-      l.contaId = f.contaId || '';
-      l.competencia = credito ? competenciaCartao(f.data, f.cartaoId) : mkOf(f.data);
-      l.obs = f.obs;
+      l.competencia = credito ? primeiraFatura(f.data, f.cartaoId) : mkOf(f.data);
       if (!credito) l.parcela = '';
       mark(l);
     }
     ui.form = {};
     saveLocal(); pushCloud();
-    toast('Alteração salva.');
-    render();
+    toast('Alteração salva.'); render();
     return;
   }
 
-  const mk = credito ? competenciaCartao(f.data, f.cartaoId) : mkOf(f.data);
+  /* ---- RECEITA ---- */
+  if (ehR) {
+    db.lancamentos.push({
+      id: uid('l'), grupoId: '', tipo: 'R',
+      dataLancamento: agora, dataDespesa: f.data, data: f.data,
+      valor: f.valor, descricao: f.descricao,
+      responsavelId: f.responsavelId || '',
+      centroReceitaId: f.centroReceitaId,
+      centroId: '', tipoDespesaId: '',
+      formaId: f.formaId, cartaoId: '', contaId: '',
+      competencia: mkOf(f.data), parcela: '',
+      obs: f.obs, criadoEm: agora, updatedAt: agora
+    });
+    saveLocal(); pushCloud();
+    ui.form = { tipoReg: 'R', centroReceitaId: f.centroReceitaId, formaId: f.formaId, data: f.data };
+    toast('Receita lançada.'); render();
+    return;
+  }
 
-  /* RECORRENTE: cria a regra e já gera as cobranças até o mês atual (e as
-     futuras, quando a pessoa define um prazo de meses). */
-  if (f.recorrente && credito) {
-    const semFim = f.semFim !== false || !f.mesesRec;
-    const n = semFim ? 0 : Math.max(1, Math.floor(f.mesesRec));
-    const regra = {
-      id: uid('rec'),
-      descricao: f.descricao,
-      valor: f.valor,
-      cartaoId: f.cartaoId,
-      formaId: f.formaId,
-      contaId: f.contaId || '',
-      responsavelId: f.responsavelId,
-      centroId: f.centroId,
-      subtipoId: f.subtipoId || '',
-      sub2Id: f.sub2Id || '',
-      detalheId: detalheId,
-      dataDespesa: f.data,
-      competenciaInicial: mk,
-      semFim: semFim,
-      meses: n,
-      /* prazo definido: a regra para sozinha no último mês */
-      fimCompetencia: semFim ? '' : addMonths(mk, n - 1),
-      ativa: true,
-      canceladaEm: '',
-      obs: f.obs,
-      criadoEm: agora,
-      updatedAt: agora
-    };
-    db.recorrencias = db.recorrencias || [];
-    db.recorrencias.push(regra);
-    /* gera agora até o mês atual; se o prazo é futuro, gera até o fim do prazo */
-    const hojeMk = mkOf(todayISO());
-    const ate = (!semFim && regra.fimCompetencia > hojeMk) ? regra.fimCompetencia : hojeMk;
-    const total = mesesEntre(mk, ate);
-    for (let i = 0; i <= Math.max(0, total); i++) {
-      const comp = addMonths(mk, i);
+  /* ---- CARTÃO DE CRÉDITO: confirma total e parcelas antes de gravar ---- */
+  if (credito) {
+    const fat1 = primeiraFatura(f.data, f.cartaoId);
+    if (!f.parcelado) {
+      if (!confirmar('Lançar ' + money(f.valor) + ' à vista?\n\nEntra inteiro na fatura de ' +
+        mlabFull(fat1) + '.')) return;
       db.lancamentos.push({
         id: uid('l'), grupoId: '', tipo: 'D',
-        dataLancamento: agora,
-        dataDespesa: i === 0 ? f.data : comp + '-01',
-        data: i === 0 ? f.data : comp + '-01',
+        dataLancamento: agora, dataDespesa: f.data, data: f.data,
         valor: f.valor, descricao: f.descricao,
         responsavelId: f.responsavelId,
-        centroId: f.centroId, formaId: f.formaId,
-        subtipoId: f.subtipoId || '', sub2Id: f.sub2Id || '', detalheId: detalheId,
-        cartaoId: f.cartaoId, contaId: f.contaId || '',
-        competencia: comp, parcela: '',
-        recorrenciaId: regra.id, recorrente: true,
+        centroId: f.centroId, tipoDespesaId: f.tipoDespesaId || '',
+        formaId: f.formaId, cartaoId: f.cartaoId, contaId: '',
+        competencia: fat1, parcela: '', totalCompra: f.valor,
         obs: f.obs, criadoEm: agora, updatedAt: agora
       });
+      saveLocal(); pushCloud();
+      ui.form = { responsavelId: f.responsavelId, centroId: f.centroId, tipoDespesaId: f.tipoDespesaId,
+                  formaId: f.formaId, data: f.data, tipoReg: 'D', cartaoId: f.cartaoId };
+      toast('Lançado. Entra na fatura de ' + mlab(fat1) + '.');
+      render(); return;
     }
-    saveLocal(); pushCloud();
-    ui.form = { responsavelId: f.responsavelId, centroId: f.centroId, formaId: f.formaId,
-                data: f.data, tipoReg: f.tipoReg, cartaoId: f.cartaoId };
-    toast('Assinatura criada: ' + money(f.valor) + '/mês' +
-      (semFim ? ', até você cancelar.' : ' por ' + n + ' mês(es).'));
-    render();
-    return;
-  }
 
-  const grupo = f.parcelado && credito && f.parcelas > 1 ? uid('g') : '';
-
-  if (grupo) {
-    const n = Math.max(2, Math.floor(f.parcelas));
+    const n = f.parcelas;
     let parcela, total;
     if (f.comJuros && f.parcelaValor > 0) {
       parcela = f.parcelaValor;
@@ -2478,122 +2599,98 @@ function salvarLancamento(){
       total = f.valor;
       parcela = Math.floor((total / n) * 100) / 100;
     }
+    const fatN = addMonths(fat1, n - 1);
+    /* CONFIRMAÇÃO: total e valor das parcelas, como o dono pediu */
+    if (!confirmar('Confirmar o lançamento?\n\n' +
+      n + ' parcelas de ' + money(parcela) + '\n' +
+      'Total: ' + money(total) + (f.comJuros ? ' (com juros)' : ' (sem juros)') + '\n\n' +
+      '1ª parcela na fatura de ' + mlabFull(fat1) + '\n' +
+      'Última em ' + mlabFull(fatN))) return;
+
+    const grupo = uid('g');
     let acumulado = 0;
     for (let i = 1; i <= n; i++) {
       let v = parcela;
       if (i === n) v = Math.round((total - acumulado) * 100) / 100;
       acumulado += v;
       db.lancamentos.push({
-        id: uid('l'), grupoId: grupo, tipo: f.tipoReg,
+        id: uid('l'), grupoId: grupo, tipo: 'D',
         dataLancamento: agora, dataDespesa: f.data, data: f.data,
         valor: v, descricao: f.descricao,
         responsavelId: f.responsavelId,
-        centroId: f.centroId, formaId: f.formaId, subtipoId: f.subtipoId, sub2Id: f.sub2Id || '', detalheId: detalheId,
-        cartaoId: f.cartaoId, contaId: f.contaId || '', competencia: addMonths(mk, i - 1),
+        centroId: f.centroId, tipoDespesaId: f.tipoDespesaId || '',
+        formaId: f.formaId, cartaoId: f.cartaoId, contaId: '',
+        competencia: addMonths(fat1, i - 1),
         parcela: i + '/' + n, totalCompra: total, comJuros: !!f.comJuros,
         obs: f.obs, criadoEm: agora, updatedAt: agora
       });
     }
     saveLocal(); pushCloud();
-    ui.form = { responsavelId: f.responsavelId, centroId: f.centroId, formaId: f.formaId, tipoId: f.tipoId, data: f.data, tipoReg: f.tipoReg, cartaoId: f.cartaoId };
-    toast('Lançado em ' + n + ' parcelas de ' + money(parcela) + '.');
-    render();
-    return;
+    ui.form = { responsavelId: f.responsavelId, centroId: f.centroId, tipoDespesaId: f.tipoDespesaId,
+                formaId: f.formaId, data: f.data, tipoReg: 'D', cartaoId: f.cartaoId };
+    toast('Lançado em ' + n + 'x de ' + money(parcela) + '.');
+    render(); return;
   }
 
-  if (f.tipoReg === 'R') {
-    db.lancamentos.push({
-      id: uid('l'), grupoId: '', tipo: 'R',
-      dataLancamento: agora, dataDespesa: f.data, data: f.data,
-      valor: f.valor, descricao: f.descricao,
-      responsavelId: f.responsavelId || '',
-      centroReceitaId: f.centroReceitaId,
-      centroId: '', subtipoId: '', sub2Id: '',
-      formaId: f.formaId, contaId: f.contaId || '', competencia: mk, parcela: '',
-      obs: f.obs, criadoEm: agora, updatedAt: agora
-    });
-    saveLocal(); pushCloud();
-    ui.form = { tipoReg: 'R', contaId: f.contaId, centroReceitaId: f.centroReceitaId, formaId: f.formaId, data: f.data };
-    toast('Receita lançada.');
-    render();
-    return;
-  }
-
+  /* ---- DEMAIS PAGAMENTOS (dinheiro, PIX, débito, cheque, promissória...) ---- */
+  if (!confirmar('Lançar ' + money(f.valor) + ' em ' + (forma ? forma.nome : 'pagamento') + '?')) return;
   db.lancamentos.push({
-    id: uid('l'), grupoId: '', tipo: f.tipoReg,
+    id: uid('l'), grupoId: '', tipo: 'D',
     dataLancamento: agora, dataDespesa: f.data, data: f.data,
     valor: f.valor, descricao: f.descricao,
     responsavelId: f.responsavelId,
-    centroId: f.centroId, formaId: f.formaId, subtipoId: f.subtipoId, sub2Id: f.sub2Id || '', detalheId: detalheId,
-    cartaoId: credito ? f.cartaoId : '', contaId: f.contaId || '', competencia: mk, parcela: '',
+    centroId: f.centroId, tipoDespesaId: f.tipoDespesaId || '',
+    formaId: f.formaId, cartaoId: '', contaId: '',
+    competencia: mkOf(f.data), parcela: '',
     obs: f.obs, criadoEm: agora, updatedAt: agora
   });
   saveLocal(); pushCloud();
-  ui.form = { responsavelId: f.responsavelId, centroId: f.centroId, formaId: f.formaId, tipoId: f.tipoId, data: f.data, tipoReg: f.tipoReg, cartaoId: f.cartaoId };
+  ui.form = { responsavelId: f.responsavelId, centroId: f.centroId, tipoDespesaId: f.tipoDespesaId,
+              formaId: f.formaId, data: f.data, tipoReg: 'D' };
   toast('Lançamento salvo.');
   render();
 }
 
 /* ============================================================
    MELHOR CARTÃO PARA A COMPRA
-   Para cada cartão, calcula em qual fatura a compra entra e quando
-   vence. Ordena do vencimento mais distante para o mais próximo:
-   quanto mais tarde, mais tempo a pessoa tem para pagar.
+   Ordena os cartões pelo vencimento mais distante: quanto mais
+   tarde vence, mais tempo a pessoa tem para pagar.
    ============================================================ */
 function calcularMelhoresCartoes(dataISO, valor){
   const dia = String(dataISO || '').slice(0, 10) || todayISO();
   const hoje = new Date();
   const lista = db.cartoes.map(c => {
-    const comp = competenciaCartao(dia, c.id);
+    const comp = primeiraFatura(dia, c.id);
     const venc = vencimentoFatura(comp, c.id);
     const dias = Math.round((parseYMD(venc) - new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate())) / 86400000);
     const fech = parseInt(c.fechamento, 10) || 0;
     const diaCompra = parseInt(dia.slice(8, 10), 10);
     return {
-      cartao: c, competencia: comp, venc: venc, dias: dias,
-      folga: fech ? (fech - diaCompra) : 0,
-      semFechamento: !fech,
-      usado: db.lancamentos.filter(l => l.cartaoId === c.id && l.competencia === comp).reduce((t, l) => t + l.valor, 0)
+      id: c.id, nome: c.nome, competencia: comp, vencimento: venc, dias: dias,
+      fechamento: fech, diaCompra: diaCompra,
+      passa: !!(fech && diaCompra >= fech)
     };
-  });
-  return lista.sort((a, b) => b.dias - a.dias);
+  }).sort((a, b) => b.dias - a.dias);
+  return lista;
 }
 
+/* mostra o ranking de cartões para a compra (o mais folgado primeiro) */
 function drawMelhorCartao(){
-  const el = $('#melhorRes');
-  if (!el) return;
+  const alvo = document.getElementById('melhorRes');
+  if (!alvo) return;
   const f = formValues();
-  if (!f.valor) { el.innerHTML = '<div class="hint">Informe o valor para comparar.</div>'; return; }
-  if (!db.cartoes.length) { el.innerHTML = '<div class="hint">Cadastre um cartão primeiro.</div>'; return; }
-
-  const lista = calcularMelhoresCartoes(f.data, f.valor);
-  const maxDias = Math.max.apply(null, lista.map(x => x.dias).concat([1]));
-
-  el.innerHTML = '<div class="curva">' + lista.map((x, i) => {
-    const melhor = i === 0 && !x.semFechamento;
-    return '<div class="melhor-linha' + (melhor ? ' melhor' : '') + '" data-escartao="' + x.cartao.id + '">' +
-      '<span>' + (melhor ? '★ ' : '') + esc(x.cartao.nome) + '</span>' +
-      '<div class="barra"><i style="width:' + Math.round(Math.max(0, x.dias) / Math.max(1, maxDias) * 100) + '%"></i></div>' +
-      '<b>' + (x.dias >= 0 ? x.dias + ' dias' : 'vencida') + '</b>' +
-      '<div class="mini muted">' + (x.semFechamento ? 'sem fechamento cadastrado'
-        : 'cai na fatura ' + mlab(x.competencia) + ' · vence ' + fmtD(x.venc)) +
-        (x.usado ? ' · já tem ' + money(x.usado) : '') + '</div>' +
-      '</div>';
+  if (!db.cartoes.length) { alvo.innerHTML = '<div class="hint err">Cadastre um cartão em Cadastros → Cartões.</div>'; return; }
+  const lista = calcularMelhoresCartoes(f.data || todayISO(), f.valor);
+  alvo.innerHTML = '<div class="melhor-lista">' + lista.map((c, i) => {
+    const fech = c.fechamento ? 'fecha dia ' + c.fechamento : 'sem fechamento';
+    return '<button class="melhor-item' + (i === 0 ? ' top' : '') + '" data-cartao-escolhido="' + c.id + '">' +
+      '<div class="mi-esq"><b>' + esc(c.nome) + '</b>' +
+        '<span class="mini">' + fech + ' · vence ' + fmtD(c.vencimento) + '</span></div>' +
+      '<div class="mi-dir"><b>' + c.dias + ' dias</b>' +
+        '<span class="mini">fatura ' + mlab(c.competencia) + '</span></div>' +
+    '</button>';
   }).join('') + '</div>' +
-  '<div class="hint mini">★ = mais tempo para pagar. Toque no cartão para escolhê-lo.</div>';
-
-  $$('#melhorRes .melhor-linha').forEach(div => {
-    div.onclick = () => {
-      const sel = $('#f_cartao');
-      if (sel) {
-        sel.value = div.dataset.escartao;
-        sel.dispatchEvent(new Event('change', { bubbles: true }));
-        ui.form.cartaoId = div.dataset.escartao;
-        toast('Cartão escolhido: ' + cartaoName(div.dataset.escartao));
-        atualizaPreview();
-      }
-    };
-  });
+  '<div class="hint mini">O primeiro é o que dá mais tempo para pagar. Toque para escolher.</div>';
 }
 
 
@@ -2777,8 +2874,7 @@ function totalPorCentro(lista, total){
     porCentro[cid].total += l.valor;
     porCentro[cid].qtd++;
     /* agrupa pelo subtipo de cima e detalha o sub-subtipo */
-    const subId = l.subtipoId || '';
-    const nome = subId ? caminhoSubtipo(subId) : 'Sem subtipo';
+    const nome = nomeTipoDespesa(l) || 'Sem tipo';
     const s = porCentro[cid].subs;
     if (!s[nome]) s[nome] = { total: 0, qtd: 0, filhos: {} };
     s[nome].total += l.valor;
@@ -2855,7 +2951,8 @@ function tabelaLanc(list, compact, comAcoes){
     const det = [];
     if (l.responsavelId) det.push('👤 ' + respName(l.responsavelId));
     det.push(centroName(l.centroId));
-    if (l.subtipoId) det.push(caminhoSubtipo(l.subtipoId));
+    const tp = nomeTipoDespesa(l);
+    if (tp) det.push(tp);
     else if (l.sub2Id) det.push(caminhoSubtipo(l.sub2Id));
     let linha2 = det.filter(Boolean).join(' · ');
     if (l.parcela) linha2 += ' · ' + l.parcela;
@@ -3156,7 +3253,7 @@ function drawRelatorios(){
     tituloZap = 'Despesas por centro';
     linhasZap = g.map(x => x.nome + ': ' + money(x.valor));
   } else if (aba === 'tipo') {
-    const g = grupo(l => l.subtipoId ? caminhoSubtipo(l.subtipoId) : '—');
+    const g = grupo(l => nomeTipoDespesa(l) || '—');
     tabela = tabelaSimples('Subtipo', g, total);
     tituloZap = 'Despesas por subtipo';
     linhasZap = g.map(x => x.nome + ': ' + money(x.valor));
@@ -4345,52 +4442,124 @@ function gerarRecorrencias(silencioso){
   return criados.length;
 }
 
-/* ---------- tela: cadastro → Assinaturas recorrentes ---------- */
+/* ---------- TIPO DE DESPESA (casa, veículos, supermercado, carne...) ----------
+   Cadastro simples: o usuário inclui, altera e exclui. Excluir só é permitido
+   quando não há lançamento usando aquele tipo. */
+function incluirTipoDespesa(nome){
+  const n = String(nome || '').trim();
+  if (!n) return toast('Digite o nome do tipo.', 'err');
+  const ja = (db.tiposDespesa || []).some(t => semAcento(t.nome) === semAcento(n));
+  if (ja) return toast('Já existe um tipo "' + n + '".', 'err');
+  db.tiposDespesa = db.tiposDespesa || [];
+  db.tiposDespesa.push(mark({ id: uid('td'), nome: n, criadoEm: new Date().toISOString() }));
+  saveLocal(); pushCloud(); render();
+  toast('Tipo "' + n + '" incluído.');
+  return true;
+}
+
+function usosDoTipoDespesa(id){
+  return (db.lancamentos || []).filter(l => l.tipoDespesaId === id).length;
+}
+
+function alterarTipoDespesa(id, nome){
+  const t = byId(db.tiposDespesa || [], id);
+  if (!t) return false;
+  const n = String(nome || '').trim();
+  if (!n) return toast('Digite o nome.', 'err');
+  const ja = (db.tiposDespesa || []).some(x => x.id !== id && semAcento(x.nome) === semAcento(n));
+  if (ja) return toast('Já existe um tipo com esse nome.', 'err');
+  t.nome = n; mark(t);
+  saveLocal(); pushCloud(); render();
+  toast('Tipo alterado.');
+  return true;
+}
+
+function excluirTipoDespesa(id){
+  const t = byId(db.tiposDespesa || [], id);
+  if (!t) return false;
+  const n = usosDoTipoDespesa(id);
+  if (n > 0) {
+    toast('"' + t.nome + '" tem ' + n + ' lançamento(s). Não dá para excluir.', 'err');
+    return false;
+  }
+  if (!confirmar('Excluir o tipo "' + t.nome + '"?')) return false;
+  db.deleted = db.deleted || [];
+  db.deleted.push({ id: id, ts: new Date().toISOString() });
+  db.tiposDespesa = (db.tiposDespesa || []).filter(x => x.id !== id);
+  saveLocal(); pushCloud(); render();
+  toast('Tipo excluído.');
+  return true;
+}
+
+/* ---------- tela: Cadastros → Tipos de despesa ---------- */
+function viewTiposDespesa(){
+  const lista = (db.tiposDespesa || []).slice()
+    .sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR'));
+  const editando = ui.tipoDespEdit || '';
+  const alvo = editando ? byId(db.tiposDespesa, editando) : null;
+
+  return '<div class="card">' +
+    '<b>' + (alvo ? 'Alterar tipo' : 'Novo tipo de despesa') + '</b>' +
+    '<div class="hint">Serve para classificar a despesa: casa, veículos, supermercado, carne. ' +
+      'Dá para excluir, desde que o tipo não tenha lançamentos.</div>' +
+    '<div class="row-add">' +
+      '<input type="text" id="td_nome" placeholder="Ex.: Supermercado" value="' + esc(alvo ? alvo.nome : '') + '">' +
+      '<button class="btn primary" id="' + (alvo ? 'btnSalvarTipoDespAlt' : 'btnAddTipoDesp') + '">' +
+        (alvo ? 'Salvar' : 'Incluir') + '</button>' +
+      (alvo ? '<button class="btn" id="btnCancelarTipoDespAlt">Cancelar</button>' : '') +
+    '</div></div>' +
+    '<div class="card">' +
+    (lista.length
+      ? '<table class="tbl"><tbody>' + lista.map(t => {
+          const n = usosDoTipoDespesa(t.id);
+          return '<tr><td><b>' + esc(t.nome) + '</b>' +
+            '<div class="mini muted">' + (n ? n + ' lançamento(s)' : 'sem lançamentos') + '</div></td>' +
+            '<td class="r nowrap">' +
+              '<button class="btn xs" data-editar-tipodesp="' + t.id + '">✎</button>' +
+              '<button class="btn xs danger" data-tipo-desp="' + t.id + '">✕</button>' +
+            '</td></tr>';
+        }).join('') + '</tbody></table>'
+      : '<div class="empty">Nenhum tipo ainda. Inclua o primeiro acima.</div>') +
+    '</div>';
+}
+
+/* ---------- tela: Cadastros → Assinaturas (recorrentes) ---------- */
 function viewRecorrencias(){
   const lista = (db.recorrencias || []).slice()
     .sort((a, b) => (b.ativa !== false) - (a.ativa !== false) || String(a.descricao).localeCompare(String(b.descricao)));
   const hoje = mkOf(todayISO());
-
-  const totalMes = recorrenciasAtivas()
+  const totalMes = (db.recorrencias || []).filter(r => r.ativa !== false)
     .filter(r => !r.fimCompetencia || String(r.fimCompetencia) >= hoje)
     .reduce((s, r) => s + (Number(r.valor) || 0), 0);
 
   const linha = r => {
     const ativa = r.ativa !== false;
     const cartao = byId(db.cartoes || [], r.cartaoId);
-    const resp = byId(db.responsaveis || [], r.responsavelId);
     const centro = byId(db.centros || [], r.centroId);
     const gerados = (db.lancamentos || []).filter(l => l.recorrenciaId === r.id).length;
     return '<div class="rec-item' + (ativa ? '' : ' off') + '">' +
-      '<div class="rec-top">' +
-        '<b>' + esc(r.descricao) + '</b>' +
-        '<span class="rec-valor">' + money(r.valor) + '<i>/mês</i></span>' +
-      '</div>' +
+      '<div class="rec-top"><b>' + esc(r.descricao) + '</b>' +
+        '<span class="rec-valor">' + money(r.valor) + '<i>/mês</i></span></div>' +
       '<div class="mini muted">' + esc(cartao ? cartao.nome : 'sem cartão') +
         (centro ? ' · ' + esc(centro.nome) : '') +
-        (resp ? ' · ' + esc(resp.nome) : '') +
         ' · desde ' + mlab(r.competenciaInicial || mkOf(r.dataDespesa || todayISO())) +
-        ' · ' + gerados + ' cobrança(s) lançada(s)' +
-      '</div>' +
+        ' · ' + gerados + ' cobrança(s)</div>' +
       (ativa
-        ? '<div class="row"><button class="btn xs" data-cancelar-rec="' + r.id + '">Cancelar assinatura</button>' +
+        ? '<div class="row"><button class="btn xs" data-cancelar-rec="' + r.id + '">Cancelar</button>' +
           '<button class="btn xs danger" data-excluir-rec="' + r.id + '">Excluir</button></div>'
-        : '<div class="mini">Cancelada em ' + (r.canceladaEm ? fmtD(String(r.canceladaEm).slice(0, 10)) : '—') +
-          ' · última cobrança ' + mlab(r.fimCompetencia || hoje) + '</div>' +
+        : '<div class="mini">Cancelada · última cobrança ' + mlab(r.fimCompetencia || hoje) + '</div>' +
           '<div class="row"><button class="btn xs" data-reativar-rec="' + r.id + '">Reativar</button>' +
           '<button class="btn xs danger" data-excluir-rec="' + r.id + '">Excluir</button></div>') +
     '</div>';
   };
 
   return '<div class="card">' +
-    '<div class="row between"><b>Assinaturas recorrentes</b>' +
-      '<button class="btn xs" data-go="lancar">＋ Nova</button></div>' +
-    '<div class="hint">Cobranças que se repetem todo mês no cartão até você cancelar (assinaturas, mensalidades). ' +
-      'Cada mês entra na fatura do cartão automaticamente.</div>' +
+    '<b>Assinaturas recorrentes</b>' +
+    '<div class="hint">Cobranças que se repetem todo mês no cartão até você cancelar.</div>' +
     (lista.length
       ? '<div class="kpi" style="margin:10px 0"><span>Total por mês</span><b>' + money(totalMes) + '</b></div>' +
         lista.map(linha).join('')
-      : '<div class="hint">Nenhuma assinatura ainda. Em <b>Lançar</b>, escolha o cartão e marque <b>Recorrente</b>.</div>') +
+      : '<div class="hint">Nenhuma assinatura. Aqui elas aparecem quando você lançar uma compra em "Recorrente".</div>') +
   '</div>';
 }
 
@@ -4865,18 +5034,12 @@ function salvarFormAtual(){
     centroReceitaId: g('f_creceita'),
     contaId: g('f_conta'),
     centroId: g('f_centro'),
-    formaId: g('f_forma'),
-    tipoId: g('f_tipo'),
-    subtipoId: g('f_subtipo'),
+    tipoDespesaId: g('f_tipodesp'),
     cartaoId: g('f_cartao'),
     parcelaValor: g('f_parcvalor'),
     totalPago: g('f_total'),
-    sub2Id: g('f_sub2'),
     parcelas: g('f_parc') ? Number(String(g('f_parc')).replace(',', '.')) || 2 : 2,
-    juros: g('f_juros'),
-    /* recorrência: preserve o que a pessoa escolheu ao trocar de modo */
-    semFim: (function(){ const e = document.getElementById('f_semfim'); return e ? e.checked : (ui.form.semFim !== false); })(),
-    mesesRec: g('f_meses_rec'),
+    juros: (document.querySelector('#segJuros .on') || {dataset:{}}).dataset.juros || '0',
     obs: g('f_obs')
   });
 }
@@ -4925,7 +5088,7 @@ function excluirAplicacao(id){
 
 /* ---------- clique global ---------- */
 function onClickHandler(ev){
-  const b = ev.target.closest('button, [data-go], [data-tab], [data-cad], [data-aba], [data-parc], [data-modo], [data-cancelar-rec], [data-reativar-rec], [data-excluir-rec], [data-gerar-rec]');
+  const b = ev.target.closest('button, [data-go], [data-tab], [data-cad], [data-aba], [data-modo], [data-juros], [data-forma], [data-parc-n], [data-cartao-escolhido], [data-tipo-desp], [data-editar-tipodesp]');
 
   /* clique fora do painel "Mais" fecha o painel */
   if (ui.menuMais && !ev.target.closest('#menuMais') && !ev.target.closest('#tabMais')) {
@@ -4964,12 +5127,49 @@ function onClickHandler(ev){
     render();
     return;
   }
-  if (b.dataset.parc) {
+  /* escolher o tipo de pagamento (chips) */
+  if (b.dataset.forma) {
     salvarFormAtual();
-    ui.form.parcelado = b.dataset.parc === '1';
+    const f = byId(db.formas, b.dataset.forma);
+    ui.form.formaId = b.dataset.forma;
+    if (!ehCartaoCredito(f)) { ui.form.parcelado = false; }
+    if (ehCartaoCredito(f) && ui.form.parcelado === undefined) ui.form.parcelado = false;
     render();
     return;
   }
+  /* à vista | parcelado */
+  if (b.dataset.modo) {
+    salvarFormAtual();
+    ui.form.parcelado = b.dataset.modo === 'parcelado';
+    render();
+    return;
+  }
+  /* com/sem juros */
+  if (b.dataset.juros) {
+    salvarFormAtual();
+    ui.form.juros = b.dataset.juros;
+    render();
+    return;
+  }
+  /* + / − no número de parcelas */
+  if (b.dataset.parcN) {
+    salvarFormAtual();
+    const atual = Math.max(2, Math.floor(num((ui.form || {}).parcelas) || 2));
+    ui.form.parcelas = Math.min(48, Math.max(2, atual + Number(b.dataset.parcN)));
+    render();
+    return;
+  }
+  /* escolher o cartão no ranking "qual cartão usar" */
+  if (b.dataset.cartaoEscolhido) {
+    salvarFormAtual();
+    ui.form.cartaoId = b.dataset.cartaoEscolhido;
+    render();
+    toast('Cartão escolhido.');
+    return;
+  }
+  /* excluir um tipo de despesa pela lista do lançamento */
+  if (b.dataset.tipoDesp) { excluirTipoDespesa(b.dataset.tipoDesp); return; }
+  if (b.dataset.editarTipodesp) { ui.tipoDespEdit = b.dataset.editarTipodesp; render(); return; }
   if (b.dataset.cancelarRec) { cancelarRecorrencia(b.dataset.cancelarRec); return; }
   if (b.dataset.reativarRec) { reativarRecorrencia(b.dataset.reativarRec); return; }
   if (b.dataset.excluirRec) { excluirRecorrencia(b.dataset.excluirRec); return; }
@@ -5098,6 +5298,38 @@ function onClickHandler(ev){
   const id = b.id;
   if (id === 'btnMelhor') { drawMelhorCartao(); return; }
   if (id === 'btnSalvar') { salvarLancamento(); return; }
+  if (id === 'btnNovoTipoDesp') {
+    const box = document.getElementById('boxNovoTipoDesp');
+    if (box) box.style.display = '';
+    const inp = document.getElementById('f_novo_tipodesp');
+    if (inp) inp.focus();
+    return;
+  }
+  if (id === 'btnCancelarTipoDesp') {
+    const box = document.getElementById('boxNovoTipoDesp');
+    if (box) box.style.display = 'none';
+    return;
+  }
+  if (id === 'btnAddTipoDesp') {
+    const inp = document.getElementById('td_nome');
+    incluirTipoDespesa(inp ? inp.value : '');
+    return;
+  }
+  if (id === 'btnSalvarTipoDespAlt') {
+    const inp = document.getElementById('td_nome');
+    alterarTipoDespesa(ui.tipoDespEdit, inp ? inp.value : '');
+    ui.tipoDespEdit = '';
+    render();
+    return;
+  }
+  if (id === 'btnCancelarTipoDespAlt') { ui.tipoDespEdit = ''; render(); return; }
+  if (id === 'btnSalvarTipoDesp') {
+    const inp = document.getElementById('f_novo_tipodesp');
+    const nome = inp ? String(inp.value).trim() : '';
+    if (!nome) return toast('Digite o nome do tipo.', 'err');
+    incluirTipoDespesa(nome);
+    return;
+  }
   if (id === 'btnLimpar') { ui.form = {}; render(); return; }
   if (id === 'addCentro' || id === 'salvarCentro') { salvarCentro(); return; }
   if (id === 'cancelarCentro') { ui.cadEdit = null; render(); return; }
@@ -5372,16 +5604,7 @@ function onInputHandler(ev){
     return;
   }
   if (t.id === 's_pai') { ui.subPai = t.value; return; }
-  if (t.id === 'f_forma') {
-    const forma = byId(db.formas, t.value);
-    const cred = !!(forma && forma.credito);
-    const box = $('#boxCartao');
-    if (box) box.style.display = cred ? '' : 'none';
-    ui.form.formaId = t.value;
-    if (!cred) { ui.form.parcelado = false; ui.form.recorrente = false; }
-    atualizaPreview();
-    return;
-  }
+
   if (t.id === 'f_centro') {
     /* trocar o centro troca a lista de subtipos dele */
     salvarFormAtual();
@@ -5415,12 +5638,8 @@ function onInputHandler(ev){
   }
   if (t.id === 'f_meses_rec') { atualizaPreview(); return; }
   if (t.id === 'fat_mes' || t.id === 'fat_soaberto') { drawFaturas(); return; }
-  if (t.id === 'f_parc' || t.id === 'f_juros' || t.id === 'f_data' || t.id === 'f_valor' ||
+  if (t.id === 'f_parc' || t.id === 'f_data' || t.id === 'f_valor' ||
       t.id === 'f_parcvalor' || t.id === 'f_total' || t.id === 'f_cartao') {
-    if (t.id === 'f_juros') {
-      const box = $('#boxJuros');
-      if (box) box.style.display = t.value === '1' ? '' : 'none';
-    }
     atualizaPreview();
     return;
   }
@@ -5513,7 +5732,7 @@ const CAMPOS_SECRETOS = ['centros', 'subtipos', 'formas', 'cartoes', 'lancamento
    ao outro aparelho nem à nuvem. Agora a lista é a mesma de LISTAS. */
 const CAMPOS_SEGREDO = ['users', 'responsaveis', 'centros', 'centrosReceita', 'tipos',
   'subtipos', 'formas', 'cartoes', 'contas', 'aplicacoes', 'lancamentos',
-  'clientes', 'emprestimos', 'importados', 'recorrencias'];
+  'clientes', 'emprestimos', 'importados', 'recorrencias', 'tiposDespesa'];
 
 function segredoDe(o){
   o = o || db || {};
