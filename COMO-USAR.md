@@ -106,7 +106,7 @@ confira:
 |---|---|
 | Endereço do projeto | `https://fleedsgxsnrfrbmubcof.supabase.co` |
 | Chave anon | `sb_publishable_0-Pr2lJ8eqH7kosM19cmtw_sAAk14Qr` |
-| Token da família | `cdp-6CNK-CX5J` |
+| Token da família | `SEU-TOKEN-DA-FAMILIA` |
 
 Toque em **Salvar e testar**. O primeiro aparelho envia a base; os outros baixam.
 

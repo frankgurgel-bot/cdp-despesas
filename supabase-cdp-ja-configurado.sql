@@ -145,5 +145,5 @@ grant execute on function public.cdp_sync(text, jsonb) to anon, authenticated;
 -- Para trocar depois, rode este trecho de novo com a senha nova.
 -- ============================================================
 insert into public.cdp_acessos (id, token_hash)
-values ('familia', encode(sha256(convert_to('cdp-6CNK-CX5J', 'utf8')), 'hex'))
+values ('familia', encode(sha256(convert_to('SEU-TOKEN-DA-FAMILIA', 'utf8')), 'hex'))
 on conflict (id) do update set token_hash = excluded.token_hash;
