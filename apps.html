@@ -339,16 +339,21 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 .lancar .lbl-valor{margin-bottom:2px}
 .lancar .inp-valor{font-size:26px;font-weight:800;color:var(--accent);
   font-variant-numeric:tabular-nums;letter-spacing:-.4px;padding:12px 14px}
-/* elegibilidade de pagamento em chips, um por linha no celular */
-.chips-pag{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px;margin-bottom:10px}
-.chip-pag{display:flex;align-items:center;gap:9px;background:var(--bg);border:1px solid var(--line);
-  border-radius:13px;color:var(--muted);font-size:13px;font-weight:700;padding:12px 11px;
-  cursor:pointer;font-family:inherit;text-align:left;min-height:48px}
-.chip-pag .ico{font-size:18px;line-height:1}
-.chip-pag .txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.chip-pag.on{border-color:var(--accent);background:rgba(90,190,140,.12);color:var(--accent);
+/* formas de pagamento: uma faixa que rola na horizontal.
+   Com muitas formas cadastradas, uma grade empurraria o resto da tela para
+   baixo; assim fica uma linha só, e todas continuam acessíveis. */
+.chips-pag{display:flex;gap:7px;margin:0 -12px 10px;padding:2px 12px 4px;
+  overflow-x:auto;overflow-y:hidden;scroll-snap-type:x proximity;
+  -webkit-overflow-scrolling:touch;scrollbar-width:none}
+.chips-pag::-webkit-scrollbar{display:none}
+.chip-pag{display:flex;align-items:center;gap:7px;background:var(--bg);border:1px solid var(--line);
+  border-radius:999px;color:var(--muted);font-size:12.5px;font-weight:700;padding:10px 14px;
+  cursor:pointer;font-family:inherit;text-align:left;min-height:42px;flex:0 0 auto;
+  scroll-snap-align:start;white-space:nowrap}
+.chip-pag .ico{font-size:16px;line-height:1}
+.chip-pag .txt{white-space:nowrap}
+.chip-pag.on{border-color:var(--accent);background:rgba(90,190,140,.14);color:var(--accent);
   box-shadow:0 0 0 1px rgba(90,190,140,.35) inset}
-@media(max-width:430px){ .chips-pag{grid-template-columns:1fr 1fr} }
 /* resumo do cartão: total, parcelas e faturas antes de gravar */
 .resumo-cartao{margin-top:10px}
 .resumo-linhas{background:rgba(90,190,140,.07);border:1px solid rgba(90,190,140,.28);
@@ -401,7 +406,7 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 <div class="versao-barra" id="versaoBarra">CDP v—</div>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '3.2.1';
+const APP_VERSION = '3.2.2';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -505,12 +510,17 @@ const RESPONSAVEL_BASE = ['Frank', 'Clara', 'Filhos', 'Sogros'];
 const RECEITA_BASE = ['Aluguéis', 'Salários', 'Recebimento de empréstimos',
                       'Aposentadoria', 'Vendas', 'Outros créditos'];
 
+/* tipos de pagamento pedidos pelo dono. Os quatro primeiros são do dia a dia;
+   os três últimos são as formas que ele usa com clientes/fornecedores. */
 const FORMAS_PADRAO = [
+  { nome: 'Dinheiro',          credito: false },
+  { nome: 'PIX',               credito: false },
   { nome: 'Cartão de Crédito', credito: true },
   { nome: 'Cartão de Débito',  credito: false, debito: true },
-  { nome: 'PIX',               credito: false },
-  { nome: 'TED',               credito: false },
-  { nome: 'Dinheiro',          credito: false }
+  { nome: 'Cheque',            credito: false },
+  { nome: 'Promissória',       credito: false },
+  { nome: 'Duplicata',         credito: false },
+  { nome: 'TED',               credito: false }
 ];
 
 /* ponto de partida dos TIPOS DE DESPESA (o usuário inclui, altera e exclui) */
@@ -816,6 +826,20 @@ function repararBase(o){
      Semeia uma única vez (na base nova). Depois disso, lista vazia é uma
      escolha do usuário e NÃO pode ser reposta — senão o que ele apagou volta
      na próxima sincronização. */
+  /* formas de pagamento pedidas pelo dono que ainda não existem na base:
+     acrescenta uma única vez (flag formasNovas) e nunca repõe o que foi apagado */
+  if (!o.formasNovas) {
+    o.formas = o.formas || [];
+    const faltam = ['Cheque', 'Promissória', 'Duplicata', 'Cartão de Débito'];
+    faltam.forEach(n => {
+      if (!o.formas.some(f => semAcento(f.nome) === semAcento(n))) {
+        o.formas.push(mark({ id: uid('f'), nome: n, credito: false, debito: n === 'Cartão de Débito' }));
+        mudou = true;
+      }
+    });
+    o.formasNovas = true;
+    mudou = true;
+  }
   /* tipos de despesa: só semeia se a base nunca teve nenhum (nunca repõe apagado) */
   if (!o.tiposDespesa || !o.tiposDespesa.length) {
     if (!o.tiposDespSemeados) {
