@@ -401,7 +401,7 @@ button[disabled]{opacity:.5;cursor:not-allowed}
 <div class="versao-barra" id="versaoBarra">CDP v—</div>
 <script>'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '3.2.0';
+const APP_VERSION = '3.2.1';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -2220,7 +2220,11 @@ function salvarMenuApp(){
    ============================================================ */
 
 /* ícone de cada tipo de pagamento, pelo nome cadastrado */
-function iconePagamento(nome){
+function iconePagamento(nome, forma){
+  /* primeiro os sinalizadores do cadastro (funciona com nome próprio:
+     "Frank Cartão Itaú" é crédito mesmo sem a palavra "crédito") */
+  if (forma && forma.credito) return '💳';
+  if (forma && forma.debito) return '💳';
   const n = semAcento(nome);
   if (n.indexOf('dinheiro') >= 0) return '💵';
   if (n.indexOf('pix') >= 0) return '⚡';
@@ -2314,7 +2318,7 @@ function viewLancar(){
   const chipPag = (db.formas || []).filter(f => f && f.nome).map(f => {
     const on = (F.formaId || '') === f.id;
     return '<button class="chip-pag' + (on ? ' on' : '') + '" data-forma="' + f.id + '">' +
-      '<span class="ico">' + iconePagamento(f.nome) + '</span>' +
+      '<span class="ico">' + iconePagamento(f.nome, f) + '</span>' +
       '<span class="txt">' + esc(f.nome) + '</span></button>';
   }).join('');
 
