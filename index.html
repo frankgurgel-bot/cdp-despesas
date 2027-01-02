@@ -497,7 +497,7 @@ tr.falta-classif td{background:rgba(245,199,107,.055)}
 
 'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '3.4.0';
+const APP_VERSION = '3.4.1';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -6080,6 +6080,7 @@ function onClickHandler(ev){
     abrirEnvioZap(titulo, textoZap(titulo, linhas.concat(['', 'Total: ' + money(total)]), rodape));
     return;
   }
+  if (id === 'fa_buscar') { acaoBuscarBase(); return; }
   if (id === 'btnSalvarToken') {
     const el = document.getElementById('cfg_token');
     const t = el ? String(el.value).trim() : '';
@@ -6808,6 +6809,13 @@ function viewPrimeiroAcesso(){
     <label>Repita a senha<input type="password" id="fa_senha2" autocomplete="new-password"></label>
     <div class="row"><button class="btn primary" id="fa_criar">Criar base</button></div>
     <div class="hint">Dica: use uma senha que você lembre. Ela não pode ser recuperada por e-mail.</div>
+  </div>
+  <div class="card">
+    <b>Já existe uma base da família?</b>
+    <div class="hint">Este aparelho ainda não conhece a base. Informe o <b>token da família</b>
+      para baixá-la da nuvem e entrar com o seu e-mail e senha — não crie uma base nova.</div>
+    <label>Token da família<input type="text" id="fa_token" placeholder="cole o token aqui" autocapitalize="none" autocomplete="off"></label>
+    <div class="row"><button class="btn" id="fa_buscar">Buscar a base</button></div>
     <div class="ver">CDP v${APP_VERSION}</div>
   </div>`;
 }
@@ -6859,6 +6867,29 @@ async function finalizarEntrada(){
   if (typeof gerarRecorrencias === 'function') { try { await gerarRecorrencias(true); } catch (e) {} }
   render();
   toast('Bem-vindo' + (SESSAO.nome ? ', ' + SESSAO.nome.split(' ')[0] : '') + '.');
+}
+
+/* aparelho novo: guarda o token e busca a base na nuvem */
+async function acaoBuscarBase(){
+  const el = document.getElementById('fa_token');
+  const t = el ? String(el.value).trim() : '';
+  if (!t) return toast('Informe o token da família.', 'err');
+  cfg.token = t;
+  saveCfg();
+  if (!syncReady()) {
+    cfg.provider = 'supabase';
+    if (!cfg.sbUrl) cfg.sbUrl = SB_PADRAO.sbUrl;
+    if (!cfg.sbKey) cfg.sbKey = SB_PADRAO.sbKey;
+    saveCfg();
+  }
+  toast('Buscando a base...');
+  const ok = await pullCloud(true);
+  if (ok && PAYLOAD && PAYLOAD.ct) {
+    toast('Base encontrada. Entre com seu e-mail e senha.');
+    renderTrancado();
+  } else {
+    toast('Não encontrei a base com esse token. Confira e tente de novo.', 'err');
+  }
 }
 
 async function acaoCriarBase(antigo){
