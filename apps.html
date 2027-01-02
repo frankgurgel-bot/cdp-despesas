@@ -399,6 +399,43 @@ tr.falta-classif td{background:rgba(245,199,107,.055)}
 .confirmar-classif{margin-top:5px;font-size:11px;padding:4px 9px}
 .imp td:first-child{width:28px}
 .imp .sel-classif{min-width:190px}
+
+/* ---------- histórico: filtro simples e lista ---------- */
+.hist-filtro{padding:12px}
+.hist-filtro .inp-busca{width:100%;font-size:15px;padding:11px 13px}
+.chips-filtro{display:flex;gap:7px;overflow-x:auto;margin:9px -12px 10px;padding:0 12px 2px;
+  scrollbar-width:none}
+.chips-filtro::-webkit-scrollbar{display:none}
+.chip-f{flex:0 0 auto;background:var(--bg);border:1px solid var(--line);border-radius:999px;
+  color:var(--muted);font-size:12.5px;font-weight:700;padding:8px 14px;cursor:pointer;font-family:inherit}
+.chip-f.on{border-color:var(--accent);background:rgba(90,190,140,.14);color:var(--accent)}
+.mini-lbl{font-size:11px;color:var(--muted);font-weight:700}
+.mais-filtro{margin:4px 0 8px;border-top:1px solid var(--line);padding-top:8px}
+.mais-filtro summary{cursor:pointer;font-size:12px;color:var(--muted);font-weight:700;
+  padding:4px 0;list-style:none}
+.mais-filtro summary::-webkit-details-marker{display:none}
+.mais-filtro summary:before{content:'▸ ';color:var(--accent)}
+.mais-filtro[open] summary:before{content:'▾ '}
+.tbl.hist td.dia{white-space:nowrap;font-variant-numeric:tabular-nums}
+.tbl.hist tr.receita td{background:rgba(90,190,140,.045)}
+.tbl.hist tr.receita b.ok{color:var(--accent)}
+.tbl.hist td{padding-top:9px;padding-bottom:9px}
+
+/* ---------- resumo do mês (topo do histórico) ---------- */
+.resumo-mes .res-total{display:flex;justify-content:space-between;align-items:baseline;
+  background:rgba(90,190,140,.08);border:1px solid rgba(90,190,140,.3);border-radius:12px;
+  padding:11px 13px;margin:9px 0 4px}
+.resumo-mes .res-total span{font-size:12px;font-weight:700;color:var(--muted)}
+.resumo-mes .res-total b{font-size:20px;font-weight:800;color:var(--accent);font-variant-numeric:tabular-nums}
+.res-bloco{margin-top:11px}
+.res-tit{font-size:10.5px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;
+  color:var(--muted);margin-bottom:6px}
+.res-linha{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:3px 0}
+.res-nome{flex:0 0 34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-weight:600}
+.res-barra{flex:1;height:6px;background:var(--bg);border-radius:99px;overflow:hidden}
+.res-barra i{display:block;height:100%;background:var(--accent);border-radius:99px}
+.res-linha b{font-variant-numeric:tabular-nums;font-size:12.5px}
+.res-pc{font-style:normal;font-size:10.5px;color:var(--muted);width:34px;text-align:right}
 </style>
 </head>
 <body>
@@ -460,7 +497,7 @@ tr.falta-classif td{background:rgba(245,199,107,.055)}
 
 'use strict';
 /* CDP — Controle de Despesas Pessoais da Família — v2 */
-const APP_VERSION = '3.3.1';
+const APP_VERSION = '3.4.0';
 const LS_KEY = 'cdp.db.v1';
 const CFG_KEY = 'cdp.cfg.v1';
 
@@ -2584,6 +2621,30 @@ function atualizaPreview(){
 }
 
 /* grava o lançamento (parcelado cria uma linha por mês, na fatura certa) */
+/* Procura lançamentos com o MESMO valor e a MESMA data da compra.
+   Serve para avisar de duplicidade: quem digita duas vezes, ou importa o que
+   já digitou, vê o aviso e decide. */
+function acharDuplicados(valor, data, ignorarId){
+  const v = Math.round(Number(valor || 0) * 100) / 100;
+  const d = String(data || '').slice(0, 10);
+  if (!v || !d) return [];
+  return (db.lancamentos || []).filter(l =>
+    l.id !== ignorarId &&
+    Math.round(Number(l.valor || 0) * 100) / 100 === v &&
+    String(l.dataDespesa || l.data || '').slice(0, 10) === d
+  );
+}
+
+/* quem pode alterar/excluir um lançamento: o responsável por ele ou o admin */
+function podeMexerNoLancamento(l){
+  if (!l) return false;
+  if (typeof ehAdmin === 'function' && ehAdmin()) return true;
+  const eu = responsavelDoUsuario();
+  if (!eu) return false;
+  if (!l.responsavelId) return true;          /* lançamento antigo sem dono */
+  return l.responsavelId === eu;
+}
+
 function salvarLancamento(){
   const f = formValues();
   if (!f.data) return toast('Informe a data da compra.', 'err');
@@ -2613,6 +2674,17 @@ function salvarLancamento(){
   /* ---- EDIÇÃO ---- */
   if (ui.form.editing) {
     const l = byId(db.lancamentos, ui.form.editing);
+    /* só o responsável pelo lançamento (ou o administrador) altera */
+    if (l && !podeMexerNoLancamento(l)) {
+      return toast('Este lançamento é de ' + respName(l.responsavelId) +
+        '. Só quem lançou (ou o administrador) pode alterar.', 'err');
+    }
+    /* aviso de duplicidade também na edição (ignorando o próprio) */
+    const dupEd = acharDuplicados(f.valor, f.data, l ? l.id : '');
+    if (dupEd.length && !confirmar(
+      'Já existe ' + dupEd.length + ' lançamento com o MESMO valor e a MESMA data:\n\n' +
+      dupEd.slice(0, 3).map(x => '• ' + fmtD(x.dataDespesa || x.data) + ' · ' + x.descricao + ' · ' + money(x.valor)).join('\n') +
+      '\n\nConfirmar a alteração mesmo assim?')) return;
     if (l) {
       l.tipo = f.tipoReg;
       l.dataLancamento = l.dataLancamento || agora;
@@ -2633,6 +2705,22 @@ function salvarLancamento(){
     saveLocal(); pushCloud();
     toast('Alteração salva.'); render();
     return;
+  }
+
+  /* ---- AVISO DE DUPLICIDADE ----
+     mesmo valor e mesma data: mostra o que já existe e pede confirmação */
+  const dup = acharDuplicados(f.valor, f.data, '');
+  if (dup.length) {
+    const lista = dup.slice(0, 3).map(x =>
+      '• ' + fmtD(x.dataDespesa || x.data) + ' · ' + x.descricao + ' · ' + money(x.valor) +
+      (x.parcela ? ' (' + x.parcela + ')' : '')).join('\n');
+    if (!confirmar('ATENÇÃO: possível duplicidade.\n\n' +
+      'Já existe' + (dup.length > 1 ? 'm' : '') + ' ' + dup.length + ' lançamento' +
+      (dup.length > 1 ? 's' : '') + ' com o mesmo valor (' + money(f.valor) + ') e a mesma data (' +
+      fmtD(f.data) + '):\n\n' + lista + '\n\n' +
+      'Se for outra compra igual, confirme. Se for a mesma, cancele e não lance de novo.')) {
+      return toast('Lançamento cancelado: já existia um igual.', 'err');
+    }
   }
 
   /* ---- RECEITA ---- */
@@ -2791,12 +2879,15 @@ function drawMelhorCartao(){
    ============================================================ */
 
 function filtrosPadrao(){
-  const r = presetRange('mes');
+  /* o histórico abre mostrando TUDO: a lista completa em ordem de data.
+     Quem quiser recorta por mês, cartão, tipo ou busca. */
   return {
-    ini: r.ini, fim: r.fim,
+    ini: '', fim: '',
     resp: [],                 /* vazio = todos */
-    cartao: '', fatura: '',   /* filtro de cartão e da fatura dele */
+    cartao: '', fatura: '',
     q: '',
+    tipoReg: '',              /* '' = despesas e receitas */
+    por: 'lancamento',        /* ordena pela data do lançamento */
     centro: '', subtipo: '', forma: ''   /* usados por relatórios/consultas */
   };
 }
@@ -2804,51 +2895,51 @@ function filtrosPadrao(){
 function viewHistorico(){
   const f = ui.hist.cur || filtrosPadrao();
   ui.hist.cur = f;
-  const h = ui.hist;
 
-  /* meses para a fatura: do mais antigo ao mais novo */
   const hoje = mkOf(todayISO());
   const mks = [];
   for (let i = -24; i <= 12; i++) mks.push(addMonths(hoje, i));
-  const mesAnoAtual = h.mesAno || hoje;
-  const mesSel = h.mesSel || hoje.slice(5, 7);
-  const anos = [];
-  const anoAtual = Number(hoje.slice(0, 4));
-  for (let a = anoAtual; a >= anoAtual - 5; a--) anos.push(String(a));
-
-  const faturaDe = (f.cartao && f.fatura) ? f.fatura : '';
   const cartaoEscolhido = f.cartao || '';
 
+  const presets = [
+    ['tudo', 'Tudo'],
+    ['mes', 'Este mês'],
+    ['mespassado', 'Mês passado'],
+    ['ano', 'Este ano']
+  ];
+
   return `
-  <div class="card">
-    <label>Buscar
-      <input type="text" id="fl_q" placeholder="descrição, valor, responsável, centro..." value="${esc(f.q)}">
-    </label>
+  <div class="card hist-filtro">
+    <div class="filtro-linha">
+      <input type="text" id="fl_q" class="inp-busca" placeholder="Buscar por descrição..."
+        value="${esc(f.q)}" autocapitalize="none">
+    </div>
+    <div class="chips-filtro" id="segPreset">
+      ${presets.map(p => '<button class="chip-f" data-p="' + p[0] + '">' + p[1] + '</button>').join('')}
+    </div>
     <div class="grid2">
-      <label>Cartão<select id="fl_cartao">${opt(db.cartoes, cartaoEscolhido, c => c.nome, 'Todos os cartões')}</select></label>
-      <label>Fatura do cartão
+      <label class="mini-lbl">Cartão
+        <select id="fl_cartao">${opt(db.cartoes, cartaoEscolhido, c => c.nome, 'Todos')}</select>
+      </label>
+      <label class="mini-lbl">Fatura
         <select id="fl_fatura"${cartaoEscolhido ? '' : ' disabled'}>
-          <option value="">Todas as faturas</option>
-          ${cartaoEscolhido ? mks.map(m => '<option value="' + m + '"' + (faturaDe === m ? ' selected' : '') + '>' +
+          <option value="">Todas</option>
+          ${cartaoEscolhido ? mks.map(m => '<option value="' + m + '"' + (f.fatura === m ? ' selected' : '') + '>' +
             mlabFull(m) + (faturaPaga(cartaoEscolhido, m) ? ' · paga' : '') + '</option>').join('') : ''}
         </select>
       </label>
     </div>
+    <details class="mais-filtro"${(f.ini || f.fim) ? ' open' : ''}>
+      <summary>Período e tipo</summary>
+      <div class="grid2">
+        <label class="mini-lbl">De<input type="date" id="fl_ini" value="${esc(f.ini || '')}"></label>
+        <label class="mini-lbl">Até<input type="date" id="fl_fim" value="${esc(f.fim || '')}"></label>
+      </div>
+    </details>
     <div class="row">
-      <span class="mini muted">Período:</span>
-      <button class="btn xs" data-p="mes">Este mês</button>
-      <button class="btn xs" data-p="mespassado">Mês passado</button>
-      <button class="btn xs" data-p="ano">Este ano</button>
-    </div>
-    <div class="grid2">
-      <label>De<input type="date" id="fl_ini" value="${esc(f.ini)}"></label>
-      <label>Até<input type="date" id="fl_fim" value="${esc(f.fim)}"></label>
-    </div>
-    <div class="row">
-      <button class="btn primary" id="btnFiltrar">Aplicar</button>
+      <button class="btn primary" id="btnFiltrar">Filtrar</button>
       <button class="btn" id="btnFiltrarLimpo">Limpar</button>
     </div>
-    <div class="hint mini" id="flResumo"></div>
   </div>
   <div id="histResult"></div>`;
 }
@@ -2860,11 +2951,13 @@ function faturaPaga(cartaoId, mes){
 function lerFiltrosHist(){
   const f = ui.hist.cur || filtrosPadrao();
   return {
-    ini: $('#fl_ini').value, fim: $('#fl_fim').value,
+    ini: $('#fl_ini') ? $('#fl_ini').value : (f.ini || ''),
+    fim: $('#fl_fim') ? $('#fl_fim').value : (f.fim || ''),
     resp: f.resp || [],
     cartao: $('#fl_cartao') ? $('#fl_cartao').value : '',
     fatura: $('#fl_fatura') ? $('#fl_fatura').value : '',
-    q: ($('#fl_q').value || '').trim()
+    q: ($('#fl_q') ? $('#fl_q').value : '').trim(),
+    por: f.por || 'lancamento'
   };
 }
 
@@ -2872,14 +2965,16 @@ function lerFiltrosHist(){
 function filtrar(f){
   f = f || {};
   const ini = f.ini || '0000-01-01', fim = f.fim || '9999-12-31';
+  /* por qual data filtrar: a da COMPRA (padrão) ou a do LANÇAMENTO no sistema */
+  const base = f.base || 'compra';
   const q = (f.q || '').toLowerCase();
   const resps = Array.isArray(f.resp) ? f.resp : (f.resp ? [f.resp] : []);
   return db.lancamentos.filter(l => {
-    const ref = f.base === 'competencia' ? mkOf(l.competencia || l.dataDespesa)
-              : f.base === 'lancamento' ? String(l.dataLancamento || '').slice(0, 10)
+    const ref = base === 'competencia' ? mkOf(l.competencia || l.dataDespesa)
+              : base === 'lancamento' ? String(l.dataLancamento || l.criadoEm || '').slice(0, 10)
               : (l.dataDespesa || l.data || '');
-    const ri = f.base === 'competencia' ? mkOf(ini) : ini;
-    const rf = f.base === 'competencia' ? mkOf(fim) : fim;
+    const ri = base === 'competencia' ? mkOf(ini) : ini;
+    const rf = base === 'competencia' ? mkOf(fim) : fim;
     if (ref < ri || ref > rf) return false;
     if (resps.length && resps.indexOf(l.responsavelId) < 0) return false;
     if (f.centro && l.centroId !== f.centro) return false;
@@ -2894,15 +2989,25 @@ function filtrar(f){
       if (blob.indexOf(q) < 0) return false;
     }
     return true;
-  }).sort((a, b) =>
-    (b.dataDespesa || '').localeCompare(a.dataDespesa || '') ||
-    (b.criadoEm || '').localeCompare(a.criadoEm || ''));
+  }).sort((a, b) => {
+    /* ordem padrão: data do lançamento no sistema, da mais recente para a mais antiga.
+       Empate: a data da compra e, por fim, a hora de criação. */
+    const la = String(a.dataLancamento || a.criadoEm || '').slice(0, 19);
+    const lb = String(b.dataLancamento || b.criadoEm || '').slice(0, 19);
+    return lb.localeCompare(la) ||
+      String(b.dataDespesa || '').localeCompare(String(a.dataDespesa || '')) ||
+      String(b.criadoEm || '').localeCompare(String(a.criadoEm || ''));
+  });
 }
 
 function drawHistorico(){
   const f = ui.hist.cur || filtrosPadrao();
-  const lista = filtrar(Object.assign({}, f, { tipoReg: 'D' }));
-  const total = lista.reduce((t, l) => t + l.valor, 0);
+  /* a lista mostra DESPESAS e RECEITAS, na ordem de lançamento */
+  const lista = filtrar(Object.assign({}, f, { base: 'lancamento', tipoReg: '' }));
+  const despesas = lista.filter(l => l.tipo !== 'R');
+  const receitas = lista.filter(l => l.tipo === 'R');
+  const totalD = despesas.reduce((t, l) => t + l.valor, 0);
+  const totalR = receitas.reduce((t, l) => t + l.valor, 0);
   const el = $('#histResult');
   if (!el) return;
 
@@ -2915,30 +3020,42 @@ function drawHistorico(){
     resp.textContent = partes.join(' · ');
   }
 
+  const cartoesDe = {};
+  (db.cartoes || []).forEach(c => { cartoesDe[c.id] = c.nome; });
+
   el.innerHTML = `
   <div class="kpis">
-    <div class="kpi"><span>Total</span><b>${money(total)}</b><i>${lista.length} lançamento(s)</i></div>
-    <div class="kpi"><span>Período</span><b class="mini2">${fmtD(f.ini)}<br>a ${fmtD(f.fim)}</b>
-      <i>${f.cartao ? cartaoName(f.cartao) + (f.fatura ? ' · ' + mlab(f.fatura) : '') : 'todos os cartões'}</i></div>
+    <div class="kpi"><span>Despesas</span><b>${money(totalD)}</b><i>${despesas.length} lançamento(s)</i></div>
+    <div class="kpi"><span>Receitas</span><b class="ok">${money(totalR)}</b><i>${receitas.length} lançamento(s)</i></div>
   </div>
 
+  ${resumoDoMes()}
+
+
   <div class="card">
-    <div class="row between"><b>Lançamentos</b>
-      <button class="btn xs" id="histZap">WhatsApp</button></div>
-    ${tabelaLanc(lista, false, true)}
+    <div class="row between">
+      <b>Todos os lançamentos</b>
+      <button class="btn xs" id="histZap">WhatsApp</button>
+    </div>
+    <div class="hint mini">Ordem: do lançamento mais recente para o mais antigo. Cada linha mostra a data do
+      lançamento e, embaixo, a data da compra.</div>
+    ${tabelaHistorico(lista)}
   </div>
 
   <div class="card">
     <div class="row between">
       <b>Total por centro de custo</b>
-      <span class="mini muted">toque no centro para ver os subtipos</span>
+      <span class="mini muted">toque para abrir os tipos</span>
     </div>
-    <div id="totCentros">${totalPorCentro(lista, total)}</div>
+    <div id="totCentros">${totalPorCentro(despesas, totalD)}</div>
   </div>`;
 
-  /* abre e fecha os subtipos de cada centro */
-  $$('#totCentros [data-centro]').forEach(linha => {
-    linha.onclick = () => {
+  /* o centro expande ao toque (delegado, para funcionar depois do filtro) */
+  const tc = document.getElementById('totCentros');
+  if (tc) {
+    tc.addEventListener('click', ev => {
+      const linha = ev.target.closest('[data-centro]');
+      if (!linha) return;
       const id = linha.dataset.centro;
       const det = document.getElementById('det_' + id);
       if (!det) return;
@@ -2947,8 +3064,112 @@ function drawHistorico(){
       linha.classList.toggle('aberto', !aberto);
       const seta = linha.querySelector('.seta');
       if (seta) seta.textContent = aberto ? '▸' : '▾';
-    };
+    });
+  }
+}
+
+
+/* ---------- RESUMO DO MÊS (topo do histórico) ----------
+   Uma visão curta e somada do mês corrente: total das despesas, por tipo de
+   despesa e por forma de pagamento. Estes números são SEMPRE do mês atual,
+   independentemente do filtro da lista abaixo — é o "quanto foi o mês". */
+function resumoDoMes(){
+  const mes = ui.hist.resumoMes || mkOf(todayISO());
+  const doMes = (db.lancamentos || []).filter(l => {
+    if (l.tipo === 'R') return false;
+    /* a competência manda quando existe (compra no cartão cai na fatura) */
+    const ref = l.cartaoId && l.competencia ? String(l.competencia) : mkOf(l.dataDespesa || l.data);
+    return ref === mes;
   });
+  const total = doMes.reduce((t, l) => t + Number(l.valor || 0), 0);
+
+  const porTipo = {};
+  doMes.forEach(l => {
+    const k = nomeTipoDespesa(l) || 'Sem tipo';
+    porTipo[k] = (porTipo[k] || 0) + Number(l.valor || 0);
+  });
+  const porForma = {};
+  doMes.forEach(l => {
+    const f = byId(db.formas, l.formaId);
+    const k = f ? f.nome : 'Sem forma';
+    porForma[k] = (porForma[k] || 0) + Number(l.valor || 0);
+  });
+
+  const lista = (obj, limite) => Object.keys(obj)
+    .sort((a, b) => obj[b] - obj[a])
+    .slice(0, limite)
+    .map(k => {
+      const v = obj[k];
+      const pc = total ? Math.round(v / total * 100) : 0;
+      return '<div class="res-linha">' +
+        '<span class="res-nome">' + esc(k) + '</span>' +
+        '<span class="res-barra"><i style="width:' + pc + '%"></i></span>' +
+        '<b>' + money(v) + '</b><i class="res-pc">' + pc + '%</i></div>';
+    }).join('') || '<div class="hint mini">Nada lançado neste mês.</div>';
+
+  /* seletor de mês: o atual e os anteriores */
+  const hoje = mkOf(todayISO());
+  const meses = [];
+  for (let i = 0; i <= 12; i++) meses.push(addMonths(hoje, -i));
+
+  return `
+  <div class="card resumo-mes">
+    <div class="row between">
+      <b>Resumo do mês</b>
+      <select id="hist_res_mes">${meses.map(m => '<option value="' + m + '"' +
+        (m === mes ? ' selected' : '') + '>' + mlabFull(m) + '</option>').join('')}</select>
+    </div>
+    <div class="res-total"><span>Total de despesas</span><b>${money(total)}</b></div>
+    <div class="res-bloco">
+      <div class="res-tit">Por tipo de despesa</div>
+      ${lista(porTipo, 6)}
+    </div>
+    <div class="res-bloco">
+      <div class="res-tit">Por forma de pagamento</div>
+      ${lista(porForma, 6)}
+    </div>
+  </div>`;
+}
+
+/* lista do histórico: data do lançamento em destaque, data da compra embaixo */
+function tabelaHistorico(lista){
+  if (!lista || !lista.length) {
+    return '<div class="empty">Nenhum lançamento no período. Toque em <b>Limpar</b> para ver todos.</div>';
+  }
+  let h = '<table class="tbl hist"><tbody>';
+  lista.slice(0, 400).forEach(l => {
+    const receita = l.tipo === 'R';
+    const forma = byId(db.formas, l.formaId);
+    const ehCred = forma && forma.credito;
+    const det = [];
+    if (receita && l.centroReceitaId) det.push(centroReceitaName(l.centroReceitaId));
+    else det.push(centroName(l.centroId));
+    const tp = nomeTipoDespesa(l);
+    if (tp) det.push(tp);
+    if (l.responsavelId) det.push(respName(l.responsavelId));
+    if (l.parcela) det.push(l.parcela);
+    if (ehCred && l.cartaoId) det.push(cartaoName(l.cartaoId));
+    if (ehCred && l.competencia) det.push('fatura ' + mlab(l.competencia));
+    const dtLanc = String(l.dataLancamento || l.criadoEm || '').slice(0, 10);
+
+    h += '<tr class="' + (receita ? 'receita' : '') + '">' +
+      '<td class="dia"><b>' + (dtLanc ? fmtDM(dtLanc) : '—') + '</b>' +
+        '<div class="mini muted">compra ' + fmtDM(l.dataDespesa) + '</div></td>' +
+      '<td><b>' + esc(l.descricao) + '</b>' +
+        '<div class="mini muted">' + esc(det.filter(Boolean).join(' · ')) + '</div></td>' +
+      '<td class="r"><b class="' + (receita ? 'ok' : '') + '">' + (receita ? '+' : '') +
+        money(l.valor) + '</b>' +
+        '<div class="mini muted">' + esc(forma ? forma.nome : '—') + '</div></td>' +
+      '<td class="r nowrap">' +
+        '<button class="btn xs" data-edit="' + l.id + '">✎</button>' +
+        '<button class="btn xs danger" data-del="' + l.id + '">✕</button></td>' +
+      '</tr>';
+  });
+  h += '</tbody></table>';
+  if (lista.length > 400) {
+    h += '<div class="hint">Mostrando 400 de ' + lista.length + '. Use o filtro para ver o resto.</div>';
+  }
+  return h;
 }
 
 /* totalização: cada centro com seus subtipos e sub-subtipos */
@@ -5566,6 +5787,10 @@ function onClickHandler(ev){
   if (b.dataset.edit) {
     const l = byId(db.lancamentos, b.dataset.edit);
     if (!l) return;
+    if (typeof podeMexerNoLancamento === 'function' && !podeMexerNoLancamento(l)) {
+      return toast('Este lançamento é de ' + respName(l.responsavelId) +
+        '. Só quem lançou (ou o administrador) pode alterar.', 'err');
+    }
     ui.form = {
       editing: l.id,
       tipoReg: l.tipo || 'D',
@@ -5584,6 +5809,10 @@ function onClickHandler(ev){
   if (b.dataset.del) {
     const l = byId(db.lancamentos, b.dataset.del);
     if (!l) return;
+    if (typeof podeMexerNoLancamento === 'function' && !podeMexerNoLancamento(l)) {
+      return toast('Este lançamento é de ' + respName(l.responsavelId) +
+        '. Só quem lançou (ou o administrador) pode excluir.', 'err');
+    }
     if (!confirmar('Excluir "' + l.descricao + '" (' + money(l.valor) + ')?')) return;
     db.deleted = db.deleted || [];
     db.deleted.push({ id: l.id, ts: new Date().toISOString() });
@@ -5636,8 +5865,15 @@ function onClickHandler(ev){
   if (b.dataset.removercli) { excluirCliente(b.dataset.removercli); return; }
   if (b.dataset.abriremp) { abrirEmprestimo(b.dataset.abriremp); return; }
   if (b.dataset.p) {
-    const r = presetRange(b.dataset.p);
-    if (ui.tab === 'historico') { ui.hist.cur = Object.assign({}, ui.hist.cur || {}, r); render(); }
+    if (ui.tab === 'historico') {
+      if (b.dataset.p === 'tudo') {
+        ui.hist.cur = Object.assign({}, ui.hist.cur || {}, { ini: '', fim: '' });
+      } else {
+        const r = presetRange(b.dataset.p);
+        ui.hist.cur = Object.assign({}, ui.hist.cur || {}, r);
+      }
+      render();
+    }
     return;
   }
   if (b.dataset.tipo) {
@@ -6027,6 +6263,7 @@ function onInputHandler(ev){
     return;
   }
   if (t.id === 'f_meses_rec') { atualizaPreview(); return; }
+  if (t.id === 'hist_res_mes') { ui.hist.resumoMes = t.value; render(); return; }
   if (t.id === 'fat_mes' || t.id === 'fat_soaberto') { drawFaturas(); return; }
   if (t.id === 'f_parc' || t.id === 'f_data' || t.id === 'f_valor' ||
       t.id === 'f_parcvalor' || t.id === 'f_total' || t.id === 'f_cartao') {
